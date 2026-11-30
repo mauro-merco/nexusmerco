@@ -1,4 +1,5 @@
 import { calendarHref } from '@/lib/calendar-routes';
+import { provideClientMaterial } from '@/lib/provide-client-material';
 import { duplicateCalendarIdea } from '@/lib/duplicate-calendar-idea';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
@@ -89,6 +90,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
       return NextResponse.json({ data }, { status: 201 });
     }
 
+    if (action_type === 'material_provided') {
+      const data = await provideClientMaterial(supabase, ideasTable, { id: targetIdea!.id, client_id: client.id, title: targetIdea!.title || '' }, user.id);
+      return NextResponse.json({ data });
+    }
+
     if (action_type === 'delete_idea') {
       if (!user.isStaff && targetIdea?.author_id !== user.id) {
         return NextResponse.json({ error: 'Solo podés eliminar tus propias ideas' }, { status: 403 });
@@ -148,6 +154,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
       if (typeof status !== 'string' || !IDEA_STATUS_ORDER.some(value => value === status)) {
         return NextResponse.json({ error: 'Estado inválido' }, { status: 400 });
       }
+      if (targetIdea?.status === status) return NextResponse.json({ success: true, data: targetIdea });
       const { data: updatedIdea, error } = await supabase
         .from(ideasTable)
         .update({ status })
@@ -158,23 +165,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
 
       if (error) throw error;
 
-      // Log the action as a comment
-      if (content || guest_name) {
-        await supabase.from(commentsTable).insert({
-          idea_id,
-          user_id: userId,
-          guest_name: guest_name || null,
-          content: content || '',
-          action_type: 'status_change',
-        });
-      }
-
       await logActivity(supabase, { clientId: client.id, area, entityType, entityId: idea_id, entityTitle: targetIdea?.title || '', action: 'status_changed', detail: 'Cambió el estado', fromValue: targetIdea?.status || '', toValue: status, actorId: userId });
 
       return NextResponse.json({ success: true, data: updatedIdea });
     }
 
     if (action_type === 'date_move' && publish_date) {
+      if (targetIdea?.publish_date === publish_date) return NextResponse.json({ success: true });
       const { error } = await supabase
         .from(ideasTable)
         .update({ publish_date })
@@ -183,17 +180,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
 
       if (error) throw error;
 
-      if (content || guest_name) {
-        await supabase.from(commentsTable).insert({
-          idea_id,
-          user_id: userId,
-          guest_name: guest_name || null,
-          content: content || '',
-          action_type: 'date_move',
-        });
-      }
-
-      await logActivity(supabase, { clientId: client.id, area, entityType, entityId: idea_id, entityTitle: targetIdea?.title || '', action: 'updated', detail: 'Movió la fecha', fromValue: targetIdea?.publish_date || '', toValue: publish_date, actorId: userId });
+      await logActivity(supabase, { clientId: client.id, area, entityType, entityId: idea_id, entityTitle: targetIdea?.title || '', action: 'date_moved', fromValue: targetIdea?.publish_date || '', toValue: publish_date, actorId: userId });
 
       return NextResponse.json({ success: true });
     }

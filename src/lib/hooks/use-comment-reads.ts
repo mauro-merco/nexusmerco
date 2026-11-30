@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-export type CommentReadType = 'task_comment' | 'social_comment';
+export type CommentReadType = 'task_comment' | 'social_comment' | 'ads_comment';
 
 export interface CommentReader {
   id: string;

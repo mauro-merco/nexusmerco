@@ -1,5 +1,6 @@
 'use client';
 import { ContentSkeleton } from '@/components/content-skeleton';
+import { ActivityEventRow } from '@/components/entity-activity';
 
 import { useState } from 'react';
 import { MessageSquare, ArrowUpRight, ChevronDown } from 'lucide-react';
@@ -37,7 +38,7 @@ export function CalendarRecentComments({
   onOpenIdea,
   className,
 }: CalendarRecentCommentsProps) {
-  const { comments, loading } = useCalendarComments({ clientId, calendarType, month, shareToken, guestEmail, viewerAuthToken });
+  const { comments, loading, error } = useCalendarComments({ clientId, calendarType, month, shareToken, guestEmail, viewerAuthToken });
   const [expanded, setExpanded] = useState(false);
   const ideaById = new Map(ideas.map(i => [i.id, i]));
   const all = comments
@@ -52,7 +53,7 @@ export function CalendarRecentComments({
     <section className={cn('rounded-2xl border border-border bg-card p-4', className)}>
       <header className="mb-3 flex items-center gap-2">
         <MessageSquare className="h-4 w-4 text-primary" />
-        <h3 className="text-sm font-semibold">Últimos comentarios</h3>
+        <h3 className="text-sm font-semibold">Actividad reciente</h3>
         {all.length > 0 && (
           <span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
             {all.length}
@@ -60,13 +61,15 @@ export function CalendarRecentComments({
         )}
       </header>
 
+      {error && <p role="alert" className="mb-2 text-xs text-destructive">{error}</p>}
       {loading ? (
         <ContentSkeleton variant="comments" label="Cargando comentarios" />
       ) : latest.length === 0 ? (
-        <p className="py-4 text-xs text-muted-foreground">Todavía no hay comentarios en ideas este mes.</p>
+        <p className="py-4 text-xs text-muted-foreground">Todavía no hay actividad en ideas este mes.</p>
       ) : (
         <div className={cn('space-y-2.5', expanded && 'max-h-[60vh] overflow-y-auto pr-1 sidebar-scroll')}>
           {latest.map(comment => {
+            if (comment.activity) return <div key={comment.id}><ActivityEventRow event={comment.activity} /><button type="button" className="mt-1 text-xs text-primary" onClick={() => comment.ideaMeta?.id && onOpenIdea?.(comment.ideaMeta.id)}>Ver {comment.ideaMeta?.title || 'idea'}</button></div>;
             const statusCfg = comment.ideaStatus ? STATUS_CONFIG[comment.ideaStatus] : null;
             const author = comment.user?.full_name || comment.user?.email || 'Cliente';
             return (

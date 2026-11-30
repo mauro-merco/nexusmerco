@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin, isCalendarType, resolveCalendarLink, resolveCalendarViewer } from '@/lib/calendar-access-server';
-import { logActivity } from '@/lib/activity-events';
+import { logActivity, readEntityActivity } from '@/lib/activity-events';
 import { calendarMentionUsers } from '@/lib/calendar-mention-users';
 
 async function handle(request: Request, context: { params: Promise<{ token: string }> }) {
@@ -81,7 +81,12 @@ async function handle(request: Request, context: { params: Promise<{ token: stri
       console.error('Public idea comment mentions:', error);
       return [];
     });
-    return NextResponse.json({ data: nodes.filter(c => !c.parent_id), readers, user_id: viewer.id, mention_users: mentionUsers }, { headers: { 'Cache-Control': 'no-store' } });
+    let activityError: string | null = null;
+    const activity = await readEntityActivity(db, resolved.client.id, type === 'ads' ? 'ads_idea' : 'social_idea', [idea.id], true).catch(error => {
+      activityError = error instanceof Error ? error.message : 'No se pudo cargar la actividad';
+      return [];
+    });
+    return NextResponse.json({ data: nodes.filter(c => !c.parent_id), activity, activity_error: activityError, readers, user_id: viewer.id, mention_users: mentionUsers }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('Public idea comments:', error);
     const code = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' ? error.code : '';

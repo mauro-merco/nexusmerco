@@ -6,6 +6,7 @@ import { SocialComment } from '@/components/social-comment';
 import type { SocialIdea, SocialComment as Comment } from '@/lib/types';
 import type { CommentReader } from '@/lib/hooks/use-comment-reads';
 import type { MentionUser } from '@/components/mention';
+import type { ActivityEvent } from '@/lib/activity-config';
 
 export function PublicIdeaComments({ idea, shareToken, viewerAuthToken, calendarType, onChanged }: {
   idea: SocialIdea;
@@ -14,7 +15,7 @@ export function PublicIdeaComments({ idea, shareToken, viewerAuthToken, calendar
   calendarType: 'social' | 'ads';
   onChanged: () => void;
 }) {
-  const [data, setData] = useState<{ data: Comment[]; readers: Record<string, CommentReader[]>; user_id?: string; mention_users?: MentionUser[] }>({ data: [], readers: {} });
+  const [data, setData] = useState<{ data: Comment[]; activity?: ActivityEvent[]; activity_error?: string; readers: Record<string, CommentReader[]>; user_id?: string; mention_users?: MentionUser[] }>({ data: [], readers: {} });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
@@ -36,7 +37,7 @@ export function PublicIdeaComments({ idea, shareToken, viewerAuthToken, calendar
     void load();
     const timer = setInterval(load, 30000);
     return () => { active = false; clearInterval(timer); };
-  }, [url, viewerAuthToken]);
+  }, [url, viewerAuthToken, idea.status, idea.publish_date]);
 
   async function mutate(method: string, body: object) {
     const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${viewerAuthToken || ''}` }, body: JSON.stringify(body) });
@@ -59,7 +60,7 @@ export function PublicIdeaComments({ idea, shareToken, viewerAuthToken, calendar
     {loading && <ContentSkeleton variant="comments" label="Cargando comentarios" />}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <SocialComment ideaId={idea.id} comments={data.data} currentUserId={data.user_id}
-      mentionUsers={data.mention_users || []}
+      mentionUsers={data.mention_users || []} calendarType={calendarType} activityEvents={data.activity} activityError={data.activity_error}
       onAddComment={(_userId, content, parentId) => mutate('POST', { content, parent_id: parentId })}
       onUpdateComment={(id, content) => mutate('PUT', { id, content })}
       onDeleteComment={async id => { await mutate('DELETE', { id }); }}

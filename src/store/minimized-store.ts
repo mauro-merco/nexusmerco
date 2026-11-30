@@ -13,6 +13,7 @@ export interface MinimizedItem {
   clientId?: string | null;
   routeContext?: 'social' | 'ads' | 'operations' | 'calendarios' | null;
   ideaCalendarType?: 'social' | 'ads' | null;
+  publicContext?: { token: string; page: 'calendar' | 'task'; month?: string; url?: string; returnUrl?: string | null; portal?: boolean };
   task?: any;
   idea?: any;
 }
@@ -31,8 +32,7 @@ export const useMinimizedStore = create<MinimizedStore>()(
       items: [],
       minimize: (item) => {
         const items = get().items;
-        if (items.find((i) => i.id === item.id)) return;
-        set({ items: [...items, item] });
+        set({ items: [...items.filter((i) => i.id !== item.id), item] });
       },
       restore: (id) => {
         set({ items: get().items.filter((i) => i.id !== id) });

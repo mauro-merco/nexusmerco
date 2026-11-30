@@ -7,9 +7,9 @@ const supabase = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
 
-export type CommentReadType = 'task_comment' | 'social_comment';
+export type CommentReadType = 'task_comment' | 'social_comment' | 'ads_comment';
 
-const TYPES: CommentReadType[] = ['task_comment', 'social_comment'];
+const TYPES: CommentReadType[] = ['task_comment', 'social_comment', 'ads_comment'];
 
 function isType(v: string | null): v is CommentReadType {
   return !!v && (TYPES as string[]).includes(v);
@@ -24,10 +24,10 @@ async function allowed(type: CommentReadType, ids: string[], user: any): Promise
     const { data: tasks } = await supabase.from('tasks').select('client_id').in('id', taskIds);
     return (tasks || []).every(t => canAccessClient(user, t.client_id));
   }
-  const { data } = await supabase.from('social_comments').select('idea_id').in('id', ids);
+  const { data } = await supabase.from(type === 'ads_comment' ? 'ads_comments' : 'social_comments').select('idea_id').in('id', ids);
   const ideaIds = [...new Set((data || []).map(c => c.idea_id).filter(Boolean))];
   if (ideaIds.length === 0) return true;
-  const { data: ideas } = await supabase.from('social_ideas').select('client_id').in('id', ideaIds);
+  const { data: ideas } = await supabase.from(type === 'ads_comment' ? 'ads_ideas' : 'social_ideas').select('client_id').in('id', ideaIds);
   return (ideas || []).every(i => canAccessClient(user, i.client_id));
 }
 

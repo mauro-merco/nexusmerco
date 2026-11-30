@@ -1,5 +1,6 @@
 'use client';
 import { ContentSkeleton } from '@/components/content-skeleton';
+import { ActivityEventRow, activityDestinationStatus } from '@/components/entity-activity';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
@@ -381,6 +382,7 @@ function GroupCard({
 
 function EventRow({ event }: { event: ActivityEvent }) {
   const summary = eventSummary(event);
+  if (activityDestinationStatus(event)) return <ActivityEventRow event={event} />;
   return (
     <div className="flex items-start gap-2 rounded-lg px-1.5 py-1 hover:bg-muted/40 transition-colors">
       <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary/60" />

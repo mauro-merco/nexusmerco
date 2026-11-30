@@ -19,6 +19,7 @@ async function fetchUsers(ids: string[]) {
 
 export async function GET(request: Request) {
   try {
+    const ads = new URL(request.url).searchParams.get('calendar_type') === 'ads';
     const user = await getRequestUser(request, supabase);
     if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     const { searchParams } = new URL(request.url);
@@ -26,7 +27,7 @@ export async function GET(request: Request) {
     if (!idea_id) return NextResponse.json({ error: 'idea_id required' }, { status: 400 });
 
     const { data: idea, error: ideaError } = await supabase
-      .from('social_ideas')
+      .from(ads ? 'ads_ideas' : 'social_ideas')
       .select('client_id')
       .eq('id', idea_id)
       .single();
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
     }
 
     const { data, error } = await supabase
-      .from('social_comments')
+      .from(ads ? 'ads_comments' : 'social_comments')
       .select('*')
       .eq('idea_id', idea_id)
       .order('created_at', { ascending: true });
@@ -93,6 +94,7 @@ async function buildIdeaLink(ideaId: string) {
 
 export async function POST(request: Request) {
   try {
+    const ads = new URL(request.url).searchParams.get('calendar_type') === 'ads';
     const user = await getRequestUser(request, supabase);
     if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     const body = await request.json();
@@ -102,7 +104,7 @@ export async function POST(request: Request) {
     }
 
     const { data: idea, error: ideaError } = await supabase
-      .from('social_ideas')
+      .from(ads ? 'ads_ideas' : 'social_ideas')
       .select('client_id, title')
       .eq('id', idea_id)
       .single();
@@ -113,7 +115,7 @@ export async function POST(request: Request) {
 
     if (parent_id) {
       const { data: parent, error: parentError } = await supabase
-        .from('social_comments')
+        .from(ads ? 'ads_comments' : 'social_comments')
         .select('idea_id')
         .eq('id', parent_id)
         .single();
@@ -127,7 +129,7 @@ export async function POST(request: Request) {
     if (parent_id) payload.parent_id = parent_id;
 
     const { data, error } = await supabase
-      .from('social_comments')
+      .from(ads ? 'ads_comments' : 'social_comments')
       .insert(payload)
       .select()
       .single();
@@ -140,7 +142,7 @@ export async function POST(request: Request) {
       { link: await buildIdeaLink(idea_id), entityLabel: 'un comentario de una idea' }
     );
 
-    await logActivity(supabase, { clientId: idea.client_id, area: 'social', entityType: 'social_idea', entityId: idea_id, entityTitle: idea.title, action: 'commented', detail: content, actorId: user.id });
+    await logActivity(supabase, { clientId: idea.client_id, area: ads ? 'ads' : 'social', entityType: ads ? 'ads_idea' : 'social_idea', entityId: idea_id, entityTitle: idea.title, action: 'commented', detail: content, actorId: user.id });
 
     const usersMap = await fetchUsers([user.id]);
     return NextResponse.json({ data: { ...data, user: usersMap[user.id] || null } });

@@ -2,7 +2,8 @@ import { calendarHref } from '@/lib/calendar-routes';
 import { NextResponse } from 'next/server';
 import { getRequestUser, safeError } from '@/lib/api-security';
 import { createMentionNotifications } from '@/lib/mentions';
-import { logActivity } from '@/lib/activity-events';
+import { logActivity, readEntityActivity } from '@/lib/activity-events';
+import { legacyCommentActivity } from '@/lib/activity-config';
 import { calendarMentionUsers } from '@/lib/calendar-mention-users';
 import {
   getSupabaseAdmin,
@@ -123,6 +124,7 @@ interface CommentRow {
   created_at: string;
   idea_id?: string;
   parent_id?: string | null;
+  action_type?: string;
 }
 
 interface IdeaRow {
@@ -209,6 +211,7 @@ async function listComments(access: ResolvedAccess) {
     idea: null,
     replies: generalComments
       .filter(r => r.parent_id === c.id)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
       .map(r => ({
         id: r.id,
         scope: 'calendar' as const,
@@ -219,7 +222,22 @@ async function listComments(access: ResolvedAccess) {
       })),
   }));
 
+  let activityError: string | null = null;
+  const activity = await readEntityActivity(supabase, access.clientId, access.calendarType === 'ads' ? 'ads_idea' : 'social_idea', monthIdeas.map(i => i.id), !!access.link).catch(error => {
+    activityError = error instanceof Error ? error.message : 'No se pudo cargar la actividad';
+    return [];
+  });
+  const legacyEvents = ideaComments.flatMap(c => {
+    const event = legacyCommentActivity({ ...c, user: usersMap[c.user_id] as { id: string; full_name?: string } | undefined }, activity.filter(e => e.entity_id === c.idea_id));
+    return event ? [{ ...event, entity_id: c.idea_id || null, area: access.calendarType, entity_type: access.calendarType === 'ads' ? 'ads_idea' : 'social_idea' }] : [];
+  });
+  const activityItems = [...activity, ...legacyEvents].map(event => ({
+    id: `activity-${event.id}`, scope: 'idea' as const, idea_id: event.entity_id, user_id: event.actor_id || '',
+    content: event.detail || event.action, created_at: event.created_at, user: event.actor,
+    idea: event.entity_id ? ideaById.get(event.entity_id) || null : null, replies: [], activity: event,
+  }));
   const ideaItems = ideaComments
+    .filter(c => c.action_type !== 'status_change' && c.action_type !== 'date_move')
     .filter(c => !c.parent_id)
     .map(c => {
       const idea = c.idea_id ? ideaById.get(c.idea_id) : undefined;
@@ -248,9 +266,9 @@ async function listComments(access: ResolvedAccess) {
     // Ideas deleted after the comment was written have no title to show.
     .filter(item => item.idea !== null);
 
-  return [...generalItems, ...ideaItems].sort(
-    (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-  );
+  return { data: [...generalItems, ...ideaItems, ...activityItems].sort(
+    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+  ), activity_error: activityError };
 }
 
 export async function GET(request: Request) {
@@ -283,7 +301,7 @@ export async function GET(request: Request) {
       for (const mark of marks || []) (readers[mark.comment_id] ||= []).push(map[mark.user_id] || { id: mark.user_id, full_name: null, avatar_url: null });
       return NextResponse.json({ data: readers }, { headers: { 'Cache-Control': 'no-store' } });
     }
-    return NextResponse.json({ data: await listComments(access), user_id: access.userId }, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json({ ...await listComments(access), user_id: access.userId }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     return commentErrorResponse(e);
   }

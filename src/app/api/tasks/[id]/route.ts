@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { provideClientMaterial } from '@/lib/provide-client-material';
 import { createClient } from '@supabase/supabase-js';
 import { canAccessClient, getRequestUser, isStaff } from '@/lib/api-security';
 import { logActivity, type ActivityLogInput } from '@/lib/activity-events';
@@ -71,9 +72,13 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     const { id } = await params;
     const user = await getRequestUser(request, supabase);
     if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
-    const { data: targetTask } = await supabase.from('tasks').select('client_id, status, title, problem_note, needs_client_material, department, start_date').eq('id', id).single();
+    const { data: targetTask } = await supabase.from('tasks').select('*').eq('id', id).single();
     if (!targetTask || !canAccessClient(user, targetTask.client_id)) return NextResponse.json({ error: 'No autorizado' }, { status: 403 });
     const body = await request.json();
+    if (body.action_type === 'material_provided') {
+      const data = await provideClientMaterial(supabase, 'tasks', targetTask, user.id);
+      return NextResponse.json({ data });
+    }
     if (body.status === 'cerrada' && targetTask.status !== 'cerrada') {
       const error = validateTaskClosure(body);
       if (error) return NextResponse.json({ error, code: 'task_closure_required' }, { status: 422 });
@@ -148,6 +153,8 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     if (error) throw error;
 
     const events: ActivityLogInput[] = [];
+    const editedFields = Object.keys(updates).filter(field => !['updated_at', 'title', 'status', 'completed_at', 'closed_at', 'closed_by', 'closure_effort', 'actual_minutes', 'closure_summary', 'position'].includes(field) && JSON.stringify(data[field]) !== JSON.stringify(targetTask[field]));
+    if (editedFields.length) events.push({ clientId: data.client_id, area: 'task', entityType: 'task', entityId: id, entityTitle: data.title, action: 'updated', detail: 'Actualizó los datos de la tarea', actorId: user.id });
     const prevStatus = targetTask?.status;
     const prevTitle = targetTask?.title;
     if (body.title !== undefined && body.title !== prevTitle) {

@@ -1,4 +1,5 @@
 import { calendarHref } from '@/lib/calendar-routes';
+import { provideClientMaterial } from '@/lib/provide-client-material';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { enrichIdeasWithAssignees, hasEveryWorkRole, normalizeWorkAssignees, syncIdeaAssignees } from '@/lib/idea-assignees-server';
@@ -53,7 +54,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     const { id } = await params;
     const { data: targetIdea, error: targetError } = await supabase
       .from('social_ideas')
-      .select('client_id, status, title, needs_client_material')
+      .select('*')
       .eq('id', id)
       .single();
     if (targetError) throw targetError;
@@ -61,6 +62,11 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: 'No autorizado' }, { status: 403 });
     }
     const body = await request.json();
+    if (body.action_type === 'material_provided') {
+      const updated = await provideClientMaterial(supabase, 'social_ideas', targetIdea, user.id);
+      const [data] = await enrichIdeasWithAssignees(supabase, 'social_idea_assignees', [updated]);
+      return NextResponse.json({ data });
+    }
     if (Array.isArray(body.assignees) && !hasEveryWorkRole(normalizeWorkAssignees(body.assignees))) {
       return NextResponse.json({ error: 'Responsable, ejecutor y control son obligatorios' }, { status: 400 });
     }
@@ -110,6 +116,11 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
     const events: ActivityLogInput[] = [];
     const updatedIdea = result.data;
+    if (body.publish_date !== undefined && updatedIdea.publish_date !== targetIdea.publish_date) {
+      events.push({ clientId: updatedIdea.client_id, area: 'social', entityType: 'social_idea', entityId: id, entityTitle: updatedIdea.title, action: 'date_moved', fromValue: targetIdea.publish_date, toValue: updatedIdea.publish_date, actorId: user.id });
+    }
+    const editedFields = ['description', 'brief', 'eje_contenido', 'copy_text', 'responsable', 'post_type', 'client_material_note'].filter(field => body[field] !== undefined && JSON.stringify(updatedIdea[field]) !== JSON.stringify(targetIdea[field]));
+    if (editedFields.length) events.push({ clientId: updatedIdea.client_id, area: 'social', entityType: 'social_idea', entityId: id, entityTitle: updatedIdea.title, action: 'updated', detail: 'Actualizó el contenido de la idea', actorId: user.id });
     if (body.title !== undefined && body.title !== targetIdea.title) {
       events.push({ clientId: updatedIdea.client_id, area: 'social', entityType: 'social_idea', entityId: id, entityTitle: updatedIdea.title, action: 'updated', detail: 'Editó el título', fromValue: targetIdea.title, toValue: body.title, actorId: user.id });
     }

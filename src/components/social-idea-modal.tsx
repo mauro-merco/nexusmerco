@@ -1,5 +1,6 @@
 'use client';
 import { calendarHref } from '@/lib/calendar-routes';
+import { MaterialProvidedButton } from '@/components/material-provided-button';
 import { ContentSkeleton } from '@/components/content-skeleton';
 /* eslint-disable react-hooks/set-state-in-effect */
 
@@ -44,6 +45,7 @@ const CONTENT_TABS = [
 type ContentTab = typeof CONTENT_TABS[number]['key'];
 
 interface SocialIdeaModalProps {
+  onMinimize?: () => void;
   idea: SocialIdea;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -56,17 +58,18 @@ interface SocialIdeaModalProps {
   publicAttachments?: { url: string; name: string; type: string }[];
   publicDelete?: () => Promise<void>;
   publicStatusChange?: (status: IdeaStatus) => Promise<SocialIdea>;
+  publicMaterialProvided?: () => Promise<SocialIdea>;
 }
 
 const fieldCls = 'w-full rounded-xl bg-background/70 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/30';
 
-export function SocialIdeaModal({ idea, open, onOpenChange, onIdeaUpdated, onIdeaDeleted, users, calendarType = 'social', publicComments, publicMaterialLinks, publicAttachments, publicDelete, publicStatusChange }: SocialIdeaModalProps) {
+export function SocialIdeaModal({ idea, open, onOpenChange, onIdeaUpdated, onIdeaDeleted, users, calendarType = 'social', publicComments, publicMaterialLinks, publicAttachments, publicDelete, publicStatusChange, publicMaterialProvided, onMinimize }: SocialIdeaModalProps) {
   const { user } = useAuthStore();
   const isSocial = calendarType === 'social';
   const endpoint = calendarType === 'ads' ? '/api/ads-ideas' : '/api/social-ideas';
   const { attachments: privateAttachments, loading: loadingAttachments, addAttachment, removeAttachment } = useSocialAttachments(isSocial && publicAttachments === undefined ? idea.id : null);
   const attachments = publicAttachments ?? privateAttachments;
-  const { comments, loading: loadingComments, addComment, deleteComment, updateComment } = useSocialComments(isSocial && !publicComments ? idea.id : null);
+  const { comments, loading: loadingComments, addComment, deleteComment, updateComment } = useSocialComments(!publicComments ? idea.id : null, calendarType);
 
   const [editing, setEditing] = useState(false);
   const [detailOpen, setDetailOpen] = useState(true);
@@ -180,7 +183,7 @@ export function SocialIdeaModal({ idea, open, onOpenChange, onIdeaUpdated, onIde
   const PtIcon = pt.icon;
   const tabValues: Record<ContentTab, [string, (v: string) => void]> = { brief: [brief, setBrief], description: [description, setDescription], copy: [copyText, setCopyText] };
   const [tabValue, setTabValue] = tabValues[contentTab];
-  const cols = `${detailOpen ? '300px' : '48px'} minmax(0,1fr)${isSocial ? ' minmax(320px,380px)' : ''}`;
+  const cols = `${detailOpen ? '300px' : '48px'} minmax(0,1fr) minmax(320px,380px)`;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -230,6 +233,7 @@ export function SocialIdeaModal({ idea, open, onOpenChange, onIdeaUpdated, onIde
               aria-label="Minimizar idea"
               title="Minimizar idea"
               onClick={() => {
+                if (onMinimize) { onMinimize(); return; }
                 minimize({
                   id: idea.id,
                   type: 'idea',
@@ -355,6 +359,15 @@ export function SocialIdeaModal({ idea, open, onOpenChange, onIdeaUpdated, onIde
                   <div className="rounded-2xl bg-red-500/10 p-4">
                     <p className="flex items-center gap-2 text-sm font-black uppercase text-red-600 dark:text-red-400"><AlertTriangle className="h-4 w-4" /> Necesito material del cliente</p>
                     {idea.client_material_note && <MarkdownBody text={idea.client_material_note} className="mt-2 text-sm text-foreground/85" />}
+                    <MaterialProvidedButton disabled={saving || changingStatus} onProvide={async () => {
+                      if (publicMaterialProvided) { onIdeaUpdated(await publicMaterialProvided()); return; }
+                      if (publicAttachments !== undefined) throw new Error('No se pudo registrar desde este calendario');
+                      const res = await fetch(`${endpoint}/${idea.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action_type: 'material_provided' }) });
+                      const json = await res.json();
+                      if (!res.ok) throw new Error(json.error || 'No se pudo registrar el material brindado');
+                      onIdeaUpdated(json.data);
+                      window.dispatchEvent(new CustomEvent('calendar-idea-changed', { detail: { type: calendarType, id: idea.id, idea: json.data } }));
+                    }} />
                   </div>
                 )}
                 {idea.brief && <Module icon={FileText} title="Brief" tone="text-blue-600" toneBg="bg-blue-500/15"><MarkdownBody text={idea.brief} className="text-sm leading-relaxed text-foreground/85" /></Module>}
@@ -401,14 +414,14 @@ export function SocialIdeaModal({ idea, open, onOpenChange, onIdeaUpdated, onIde
           </Scroller>
 
           {/* COMENTARIOS */}
-          {isSocial && (
+          {(
             <div className="tm-work-comment-panel flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl bg-muted/25 p-4">
               <p className="mb-3 flex shrink-0 items-center gap-2 text-xs font-semibold uppercase tracking-wider text-foreground/80">
                 <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500/15"><MessageSquare className="h-3.5 w-3.5 text-sky-600" /></span>
-                {publicComments ? 'Comentarios' : `Comentarios (${comments.length})`}
+                ACTIVIDAD
               </p>
                <div className="min-h-0 min-w-0 flex-1">
-                {publicComments || <SocialComment ideaId={idea.id} comments={comments} loading={loadingComments} onAddComment={addComment} onDeleteComment={deleteComment} onUpdateComment={updateComment} currentUserId={user?.id} />}
+                {publicComments || <SocialComment ideaId={idea.id} calendarType={calendarType} activityRefreshKey={JSON.stringify(idea)} comments={comments} loading={loadingComments} onAddComment={addComment} onDeleteComment={deleteComment} onUpdateComment={updateComment} currentUserId={user?.id} />}
               </div>
             </div>
           )}

@@ -48,13 +48,31 @@ export const ACTIVITY_ACTION_LABEL: Record<string, string> = {
   assignee_added: 'Asignó',
   assignee_removed: 'Quitó',
   material_requested: 'Pidió material del cliente',
+  material_provided: 'Marcó el material como brindado',
   material_added: 'Agregó material',
   material_removed: 'Quitó material',
   problem_reported: 'Reportó un problema',
   approved: 'Aprobó',
   rejected: 'Rechazó',
+  date_moved: 'Movió la fecha',
+  moved_to_ads: 'Movió la idea a ADS',
+  legacy_status_change: 'Cambió el estado',
+  legacy_date_move: 'Movió la fecha',
 };
 
 export function activityActionLabel(action: string): string {
   return ACTIVITY_ACTION_LABEL[action] || action;
+}
+
+export function legacyCommentActivity(comment: { id: string; created_at: string; user_id: string; content: string; action_type?: string; user?: { id: string; full_name?: string | null; avatar_url?: string | null } | null }, events: ActivityEvent[]): ActivityEvent | null {
+  if (comment.action_type !== 'status_change' && comment.action_type !== 'date_move') return null;
+  const status = comment.action_type === 'status_change';
+  const duplicate = events.some(e => e.actor_id === comment.user_id &&
+    (status ? e.action === 'status_changed' : e.action === 'date_moved' || (e.action === 'updated' && /^\d{4}-\d{2}-\d{2}$/.test(e.to_value || ''))) &&
+    Math.abs(new Date(e.created_at).getTime() - new Date(comment.created_at).getTime()) < 10000);
+  if (duplicate) return null;
+  return { id: `legacy-${comment.id}`, client_id: null, area: 'social', entity_type: 'social_idea', entity_id: null, entity_title: null,
+    action: status ? 'legacy_status_change' : 'legacy_date_move', detail: comment.content || null, from_value: null, to_value: null,
+    actor_id: comment.user_id, created_at: comment.created_at,
+    actor: comment.user ? { id: comment.user.id, full_name: comment.user.full_name || null, avatar_url: comment.user.avatar_url || null, email: null } : null };
 }

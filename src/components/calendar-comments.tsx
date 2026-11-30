@@ -1,5 +1,6 @@
 'use client';
 import { ContentSkeleton } from '@/components/content-skeleton';
+import { activityTimestamp } from '@/components/entity-activity';
 
 import { useMemo, useState } from 'react';
 import { format } from 'date-fns';
@@ -35,16 +36,7 @@ interface CalendarCommentsProps {
 }
 
 export function timeAgo(iso: string) {
-  const then = new Date(iso).getTime();
-  const diff = Date.now() - then;
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'recién';
-  if (mins < 60) return `hace ${mins} min`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `hace ${hours} h`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `hace ${days} d`;
-  return format(new Date(iso), 'd/MM/yyyy');
+  return activityTimestamp(iso);
 }
 
 /**
@@ -89,7 +81,7 @@ export function CalendarComments({
 
   // The API also returns the comments written on ideas, to feed the other
   // section. Here we only list the ones about the calendar.
-  const general = useMemo(() => comments.filter(c => c.scope === 'calendar'), [comments]);
+  const general = useMemo(() => comments.filter(c => c.scope === 'calendar').sort((a, b) => b.created_at.localeCompare(a.created_at)), [comments]);
   const visible = useMemo(
     () => (needle.length < 2 ? general : general.filter(c => c.content.toLowerCase().includes(needle))),
     [general, needle],
@@ -138,7 +130,7 @@ export function CalendarComments({
       <header className="mb-3 flex items-center gap-2">
         <MessageSquare className="h-4 w-4 text-primary" />
         <h3 className="text-sm font-semibold text-foreground">
-          {title || 'Comentarios del mes'}
+          {title?.replace('Comentarios', 'Actividad') || 'Actividad del mes'}
         </h3>
         {monthLabel && <span className="text-xs capitalize text-muted-foreground">· {monthLabel}</span>}
         {general.length > 0 && (

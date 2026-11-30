@@ -11,6 +11,9 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
 import { MarkdownBody } from '@/lib/markdown';
 import { TaskDetailModal } from '@/components/task-detail-modal';
+import { MinimizedDock } from '@/components/minimized-dock';
+import { useMinimizedStore } from '@/store/minimized-store';
+import { getSupabase } from '@/lib/supabase';
 import { TASK_STATUS_CONFIG, TASK_PRIORITY_CONFIG } from '@/lib/task-config';
 import type { Task } from '@/lib/types';
 import { Loader2, LogIn, Eye, EyeOff, Lock, Calendar, User, Paperclip, MessageSquare, Link as LinkIcon, ArrowLeft } from 'lucide-react';
@@ -43,6 +46,7 @@ export default function SharedTaskPage({ params }: { params: Promise<{ token: st
   const [users, setUsers] = useState<{ id: string; full_name: string; email: string; avatar_url: string }[]>([]);
   const [modalOpen, setModalOpen] = useState(true);
   const [modalClosed, setModalClosed] = useState(false);
+  const { items: minimizedItems, minimize, remove: removeMinimized } = useMinimizedStore();
 
   useEffect(() => { params.then(p => setToken(p.token)); }, [params]);
 
@@ -92,6 +96,12 @@ export default function SharedTaskPage({ params }: { params: Promise<{ token: st
   }, []);
 
   useEffect(() => { if (token) load(token); }, [token, load]);
+  useEffect(() => {
+    const { data: { subscription } } = getSupabase().auth.onAuthStateChange(event => {
+      if (event === 'SIGNED_OUT') { setModalOpen(false); setState({ status: 'needs_login' }); }
+    });
+    return () => subscription.unsubscribe();
+  }, []);
 
   if (state.status === 'loading' || !token) {
     return <div className={bg}><PageSkeleton variant="form" /></div>;
@@ -144,7 +154,7 @@ export default function SharedTaskPage({ params }: { params: Promise<{ token: st
           <div className="flex flex-col items-center justify-center min-h-screen gap-4 p-6">
             <p className="text-sm text-muted-foreground">Cerraste la tarea.</p>
             <div className="flex items-center gap-2">
-              <Button variant="outline" onClick={() => { setModalOpen(true); setModalClosed(false); }}>Ver tarea de nuevo</Button>
+              <Button variant="outline" onClick={() => { removeMinimized(state.task.id); setModalOpen(true); setModalClosed(false); }}>Ver tarea de nuevo</Button>
               <Button onClick={() => { window.location.href = '/dashboard'; }} className="gap-1.5">
                 <ArrowLeft className="h-3.5 w-3.5" /> Volver a la app
               </Button>
@@ -153,13 +163,22 @@ export default function SharedTaskPage({ params }: { params: Promise<{ token: st
         ) : (
           <TaskDetailModal
             task={state.task}
+            onMinimize={() => {
+              minimize({ id: state.task.id, type: 'task', title: state.task.title, clientId: state.task.client_id, publicContext: { token, page: 'task' } });
+              setModalOpen(false);
+              setModalClosed(true);
+            }}
             open={modalOpen}
             onOpenChange={(open) => { setModalOpen(open); if (!open) setModalClosed(true); }}
             onTaskUpdated={(updated) => setState({ status: 'private_interactive', task: updated })}
-            onTaskDeleted={() => setModalClosed(true)}
+            onTaskDeleted={() => { removeMinimized(state.task.id); setState({ status: 'not_found' }); }}
             users={users}
           />
         )}
+        <MinimizedDock
+          items={minimizedItems.filter(item => item.type === 'task' && item.id === state.task.id && item.clientId === state.task.client_id && item.publicContext?.page === 'task' && item.publicContext.token === token).map(item => ({ ...item, title: state.task.title, subtitle: state.task.client?.name }))}
+          onRestore={item => { removeMinimized(item.id); setModalOpen(true); setModalClosed(false); }}
+        />
       </div>
     );
   }

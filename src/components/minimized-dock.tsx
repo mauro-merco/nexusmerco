@@ -1,6 +1,6 @@
 'use client';
 
-import { useMinimizedStore } from '@/store/minimized-store';
+import { useMinimizedStore, type MinimizedItem } from '@/store/minimized-store';
 import { useTasks } from '@/lib/hooks/use-tasks';
 import { useSocialIdeas } from '@/lib/hooks/use-social-ideas';
 import { useAdsIdeas } from '@/lib/hooks/use-ads-ideas';
@@ -13,8 +13,39 @@ import { cn } from '@/lib/utils';
 import { ideaName } from '@/lib/social-config';
 import type { Task, SocialIdea } from '@/lib/types';
 
-export function MinimizedDock() {
-  const { items, restore, remove, minimize } = useMinimizedStore();
+interface MinimizedDockProps {
+  items?: MinimizedItem[];
+  onRestore?: (item: MinimizedItem) => void;
+}
+
+export function MinimizedDock(props: MinimizedDockProps) {
+  if (props.onRestore) return <DockBar items={props.items || []} onRestore={props.onRestore} />;
+  return <DashboardMinimizedDock />;
+}
+
+function DockBar({ items, onRestore }: { items: MinimizedItem[]; onRestore: (item: MinimizedItem) => void }) {
+  const remove = useMinimizedStore(state => state.remove);
+  if (!items.length) return null;
+  return (
+    <div role="region" aria-label="Ventanas minimizadas" className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-[60] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 overflow-x-auto rounded-2xl border bg-background/95 px-2 py-1 shadow-lg backdrop-blur">
+      {items.map(item => (
+        <div key={`${item.type}-${item.id}`} className="flex max-w-[220px] shrink-0 items-center gap-2 rounded-xl px-2 py-1 hover:bg-muted/60">
+          <button type="button" onClick={() => onRestore(item)} title={item.title} className="flex min-w-0 items-center gap-2 text-left">
+            <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg', item.type === 'task' ? 'bg-blue-500/15 text-blue-600' : item.type === 'doc' ? 'bg-violet-500/15 text-violet-600' : 'bg-pink-500/15 text-pink-600')}>
+              {item.type === 'task' ? <CheckSquare className="h-3.5 w-3.5" /> : item.type === 'doc' ? <FileText className="h-3.5 w-3.5" /> : <Lightbulb className="h-3.5 w-3.5" />}
+            </span>
+            <span className="min-w-0"><span className="block truncate text-xs font-medium">{item.title}</span>{item.subtitle && <span className="block truncate text-[10px] text-muted-foreground">{item.subtitle}</span>}</span>
+          </button>
+          <button type="button" onClick={() => remove(item.id)} aria-label={`Cerrar ${item.title}`} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-background"><X className="h-3 w-3" /></button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function DashboardMinimizedDock() {
+  const { items: savedItems, remove, minimize } = useMinimizedStore();
+  const items = savedItems.filter(item => !item.publicContext);
   const { tasks, updateTask, deleteTask } = useTasks(null);
   const { ideas: socialIdeas, updateIdea: updateSocialIdea, deleteIdea: deleteSocialIdea } = useSocialIdeas(null, null);
   const { ideas: adsIdeas, updateIdea: updateAdsIdea, deleteIdea: deleteAdsIdea } = useAdsIdeas(null, null);
@@ -62,34 +93,7 @@ export function MinimizedDock() {
 
   return (
     <>
-      {(items.length > 0) && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] hidden md:flex items-center gap-2 rounded-2xl bg-background/95 backdrop-blur border shadow-lg px-2 py-1">
-          {items.map((item) => (
-            <div
-              key={`${item.type}-${item.id}`}
-              className="group flex items-center gap-2 rounded-xl px-2 py-1 hover:bg-muted/60 transition-colors max-w-[220px]"
-              title={item.title}
-            >
-            <div role="button" tabIndex={0} onMouseDown={(e) => { e.preventDefault(); }} onClick={() => handleRestore(item)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleRestore(item); } }} className="flex items-center gap-2 flex-1 min-w-0 text-left cursor-pointer">
-              <span className={cn('flex h-7 w-7 items-center justify-center rounded-lg', item.type === 'task' ? 'bg-blue-500/15 text-blue-600' : item.type === 'doc' ? 'bg-violet-500/15 text-violet-600' : 'bg-pink-500/15 text-pink-600')}>
-                {item.type === 'task' ? <CheckSquare className="h-3.5 w-3.5" /> : item.type === 'doc' ? <FileText className="h-3.5 w-3.5" /> : <Lightbulb className="h-3.5 w-3.5" />}
-              </span>
-              <div className="min-w-0 text-left">
-                <p className="text-xs font-medium truncate">{item.title}</p>
-                {item.subtitle && <p className="text-[10px] text-muted-foreground truncate">{item.subtitle}</p>}
-              </div>
-            </div>
-            <button
-              onClick={(e) => { e.stopPropagation(); e.preventDefault(); remove(item.id); }}
-              className="opacity-0 group-hover:opacity-100 p-1 rounded-md hover:bg-background"
-              title="Cerrar"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          </div>
-          ))}
-        </div>
-      )}
+      <DockBar items={items} onRestore={handleRestore} />
 
       {openTask && (
         <TaskDetailModal

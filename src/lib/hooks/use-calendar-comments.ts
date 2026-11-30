@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuthStore } from '@/store/auth-store';
 import type { CommentReader } from './use-comment-reads';
+import type { ActivityEvent } from '@/lib/activity-config';
 
 export interface CalendarCommentUser {
   id: string;
@@ -24,6 +25,7 @@ export interface CalendarCommentIdea {
  * (`idea: null`) or a comment written on an idea of the month being viewed.
  */
 export interface CalendarComment {
+  activity?: ActivityEvent;
   id: string;
   client_id?: string;
   calendar_type?: 'social' | 'ads';
@@ -125,7 +127,7 @@ export function useCalendarComments(options: Options) {
       if (!Array.isArray(json.data)) throw new Error('El servidor devolvio una lista de comentarios invalida.');
       setComments(json.data || []);
       setViewerId(json.user_id);
-      setError(null);
+      setError(json.activity_error || null);
       try {
         const params = buildQuery(opts);
         params.set('action', 'readers');

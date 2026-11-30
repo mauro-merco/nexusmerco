@@ -88,7 +88,7 @@ export function DayOverflow({ ideas, onIdeaClick }: { ideas: SocialIdea[]; onIde
 }
 
 /** Dos bloques de comentarios en pestañas (ambos montados, uno visible). */
-export function CalendarTabs({ className, first, second, labels = ['Comentarios del mes', 'Comentarios de las ideas'] }: { className?: string; first: ReactNode; second: ReactNode; labels?: [string, string] | string[] }) {
+export function CalendarTabs({ className, first, second, labels = ['Actividad del mes', 'Actividad de las ideas'] }: { className?: string; first: ReactNode; second: ReactNode; labels?: [string, string] | string[] }) {
   const [tab, setTab] = useState(0);
   return (
     <div className={className}>
@@ -96,7 +96,7 @@ export function CalendarTabs({ className, first, second, labels = ['Comentarios 
         {labels.map((l, i) => (
           <button key={l} type="button" onClick={() => setTab(i)}
             className={cn('tm-press flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors', tab === i ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground')}>
-            <MessageSquare className="h-3.5 w-3.5" /> {l}
+            <MessageSquare className="h-3.5 w-3.5" /> {l.replace('Comentarios', 'Actividad')}
           </button>
         ))}
       </div>

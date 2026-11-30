@@ -1,5 +1,7 @@
 'use client';
 import { ContentSkeleton } from '@/components/content-skeleton';
+import { ActivityEventRow, EntityActivity, activityTimestamp, mergeActivity } from '@/components/entity-activity';
+import type { ActivityEvent } from '@/lib/activity-config';
 
 import { useState, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
@@ -23,6 +25,10 @@ interface SocialCommentProps {
   currentUserId?: string;
   publicReads?: { readers: Record<string, CommentReader[]>; toggle: (id: string) => void; pending: string | null };
   mentionUsers?: MentionUser[];
+  activityEvents?: ActivityEvent[];
+  activityError?: string | null;
+  calendarType?: 'social' | 'ads';
+  activityRefreshKey?: string;
 }
 
 function CommentItem({
@@ -62,7 +68,7 @@ function CommentItem({
 }) {
   const isOwn = currentUserId === comment.user_id;
   const isEditing = editingId === comment.id;
-  const timeAgo = getTimeAgo(comment.created_at);
+  const timeAgo = activityTimestamp(comment.created_at);
 
   return (
     <div className="group">
@@ -137,7 +143,7 @@ function CommentItem({
       {/* Replies */}
       {comment.replies && comment.replies.length > 0 && (
         <div className="ml-12 mt-2 space-y-3 border-l-2 border-border/30 pl-4">
-          {comment.replies.map(reply => (
+          {[...comment.replies].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).map(reply => (
             <CommentItem
               key={reply.id}
               comment={reply}
@@ -164,7 +170,7 @@ function CommentItem({
   );
 }
 
-export function SocialComment({ ideaId, comments, loading = false, onAddComment, onDeleteComment, onUpdateComment, currentUserId, publicReads, mentionUsers: providedUsers }: SocialCommentProps) {
+export function SocialComment({ ideaId, comments, loading = false, onAddComment, onDeleteComment, onUpdateComment, currentUserId, publicReads, mentionUsers: providedUsers, activityEvents, activityError, calendarType = 'social', activityRefreshKey }: SocialCommentProps) {
   const [error, setError] = useState<string | null>(null);
   const [newComment, setNewComment] = useState('');
   const [sending, setSending] = useState(false);
@@ -177,7 +183,7 @@ export function SocialComment({ ideaId, comments, loading = false, onAddComment,
   const mentionUsers = providedUsers || [...new Map([...internalUsers, ...clientMentions.users].map(u => [u.id, u])).values()];
 
   const commentIds = useMemo(() => collectCommentIds(comments), [comments]);
-  const internalReads = useCommentReads('social_comment', commentIds, currentUserId ? { id: currentUserId, name: '' } : null, !publicReads);
+  const internalReads = useCommentReads(calendarType === 'ads' ? 'ads_comment' : 'social_comment', commentIds, currentUserId ? { id: currentUserId, name: '' } : null, !publicReads);
   const reads = publicReads || internalReads;
 
   const handleSend = async () => {
@@ -217,38 +223,23 @@ export function SocialComment({ ideaId, comments, loading = false, onAddComment,
   };
 
   const replyComment = replyTo ? comments.find(c => c.id === replyTo) : null;
+  const renderComment = (comment: SocialCommentType) => (
+    <CommentItem comment={comment} currentUserId={currentUserId} onReply={setReplyTo}
+      onDelete={async id => { try { setError(null); await onDeleteComment(id); } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo eliminar'); } }}
+      onEdit={startEdit} editingId={editingId} editContent={editContent} setEditContent={setEditContent}
+      saveEdit={saveEdit} cancelEdit={cancelEdit} savingEdit={savingEdit} users={mentionUsers}
+      readers={reads.readers} onToggleRead={reads.toggle} readPendingId={reads.pending} />
+  );
 
   return (
     <div className="tm-work-comments flex h-full min-h-0 min-w-0 flex-col gap-4">
       <div className="tm-work-comment-list no-scrollbar min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto [overflow-wrap:anywhere]">
-        {loading && comments.length === 0 ? <ContentSkeleton variant="comments" label="Cargando comentarios" /> : comments.length === 0 ? (
-          <div className="py-8 text-center text-sm text-muted-foreground">
-            <p>No hay comentarios todavía</p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {comments.map(comment => (
-              <CommentItem
-                key={comment.id}
-                comment={comment}
-                currentUserId={currentUserId}
-                onReply={setReplyTo}
-                onDelete={async id => { try { setError(null); await onDeleteComment(id); } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo eliminar'); } }}
-                onEdit={startEdit}
-                editingId={editingId}
-                editContent={editContent}
-                setEditContent={setEditContent}
-                saveEdit={saveEdit}
-                cancelEdit={cancelEdit}
-                savingEdit={savingEdit}
-                users={mentionUsers}
-                readers={reads.readers}
-                onToggleRead={reads.toggle}
-                readPendingId={reads.pending}
-              />
-            ))}
-          </div>
-        )}
+        {loading && comments.length === 0 && <ContentSkeleton variant="comments" label="Cargando actividad" />}
+        {activityError && <p role="alert" className="text-xs text-destructive">{activityError}</p>}
+        <div className="space-y-4">
+          {publicReads ? mergeActivity(comments, activityEvents || []).map(item => <div key={item.id}>{item.event ? <ActivityEventRow event={item.event} /> : item.comment && renderComment(item.comment)}</div>)
+            : <EntityActivity type={calendarType === 'ads' ? 'ads_idea' : 'social_idea'} entityId={ideaId} refreshKey={activityRefreshKey} comments={comments}>{renderComment}</EntityActivity>}
+        </div>
       </div>
 
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -289,15 +280,3 @@ export function SocialComment({ ideaId, comments, loading = false, onAddComment,
   );
 }
 
-function getTimeAgo(dateStr: string): string {
-  const now = new Date();
-  const date = new Date(dateStr);
-  const diffMs = now.getTime() - date.getTime();
-  const diffMin = Math.floor(diffMs / 60000);
-  if (diffMin < 1) return 'ahora';
-  if (diffMin < 60) return `hace ${diffMin}m`;
-  const diffH = Math.floor(diffMin / 60);
-  if (diffH < 24) return `hace ${diffH}h`;
-  const diffD = Math.floor(diffH / 24);
-  return `hace ${diffD}d`;
-}

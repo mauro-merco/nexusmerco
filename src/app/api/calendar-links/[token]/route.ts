@@ -32,7 +32,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
     if ('error' in resolved) return NextResponse.json({ error: resolved.error }, { status: resolved.status });
 
     const { client, link, type } = resolved;
-    const month = resolved.month || requestedMonth;
+    let month = resolved.month || requestedMonth;
 
     // Validate the requested calendar type is enabled
     if (type === 'ads' && !client.ads_calendar_enabled) {
@@ -59,6 +59,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
     // redes (/calendarios/<cliente>): ideas de redes + piezas de ADS + fechas
     // ecommerce. El link de ADS sigue mostrando solo ADS.
     const sources: ('social' | 'ads')[] = type === 'ads' ? ['ads'] : ['social', ...(client.ads_calendar_enabled ? ['ads' as const] : [])];
+    // Resolve notification deep links inside this link's authorized sources only.
+    const ideaId = url.searchParams.get('idea');
+    if (ideaId) {
+      if (!/^[0-9a-f-]{36}$/i.test(ideaId)) return NextResponse.json({ error: 'Idea invalida' }, { status: 400 });
+      if (!sources.includes(requestedType)) return NextResponse.json({ error: 'Origen no disponible en este enlace' }, { status: 404 });
+      const { data: target, error } = await supabase.from(requestedType === 'ads' ? 'ads_ideas' : 'social_ideas').select('publish_date').eq('client_id', client.id).eq('id', ideaId).maybeSingle();
+      if (error) throw error;
+      if (!target || (resolved.month && !target.publish_date?.startsWith(`${resolved.month}-`))) return NextResponse.json({ error: 'Idea no disponible en este enlace' }, { status: 404 });
+      month = resolved.month || target.publish_date.slice(0, 7);
+    }
     let range: { start: string; end: string } | null = null;
     if (month) {
       const [y, m] = month.split('-').map(Number);

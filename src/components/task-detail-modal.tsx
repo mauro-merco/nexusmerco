@@ -1,4 +1,5 @@
 'use client';
+import { MaterialProvidedButton } from '@/components/material-provided-button';
 import { ContentSkeleton } from '@/components/content-skeleton';
 import { TaskClientLink } from '@/components/task-client-link';
 import { taskMutation } from '@/lib/task-mutation';
@@ -11,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { useTaskComments, useTaskAttachments } from '@/lib/hooks/use-tasks';
+import { EntityActivity, activityTimestamp } from '@/components/entity-activity';
 import { useAuthStore } from '@/store/auth-store';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { MentionedText, MentionTextarea } from '@/components/mention';
@@ -38,6 +40,7 @@ interface TaskDetailModalProps {
   onOpenChange: (open: boolean) => void;
   onTaskUpdated: (task: Task) => void;
   onTaskDeleted: () => void;
+  onMinimize?: () => void;
   users: { id: string; full_name: string; email: string; avatar_url: string; }[];
 }
 
@@ -70,7 +73,7 @@ function dueChip(dueDate: string, short = false) {
 
 /* ---------- modal ---------- */
 
-export function TaskDetailModal({ task, open, onOpenChange, onTaskUpdated, onTaskDeleted, users }: TaskDetailModalProps) {
+export function TaskDetailModal({ task, open, onOpenChange, onTaskUpdated, onTaskDeleted, users, onMinimize }: TaskDetailModalProps) {
   const { user } = useAuthStore();
   const { comments, loading: loadingComments, addComment, deleteComment, updateComment } = useTaskComments(task.id);
   const { attachments, loading: loadingAttachments, addAttachment, updateAttachment, removeAttachment } = useTaskAttachments(task.id);
@@ -194,7 +197,7 @@ export function TaskDetailModal({ task, open, onOpenChange, onTaskUpdated, onTas
         body: JSON.stringify({
           title, description, status, priority, assignees: rolesToList(roles), department,
           start_date: startDate || null, is_urgent: isUrgent, due_date: dueDate || null, task_type: taskType || null,
-          needs_client_material: needsMaterial, client_material_note: needsMaterial ? materialNote : '',
+          needs_client_material: needsMaterial, client_material_note: materialNote,
           pieces_stories: piecesStories.trim() === '' ? null : Number(piecesStories),
           pieces_feed: piecesFeed.trim() === '' ? null : Number(piecesFeed),
           pieces_reels: piecesReels.trim() === '' ? null : Number(piecesReels),
@@ -353,6 +356,7 @@ export function TaskDetailModal({ task, open, onOpenChange, onTaskUpdated, onTas
               aria-label="Minimizar tarea"
               title="Minimizar tarea"
               onClick={() => {
+                if (onMinimize) { onMinimize(); return; }
                 minimize({
                   id: task.id,
                   type: 'task',
@@ -551,6 +555,12 @@ export function TaskDetailModal({ task, open, onOpenChange, onTaskUpdated, onTas
                   <div className="rounded-2xl bg-red-500/10 p-4">
                     <p className="flex items-center gap-2 text-sm font-black uppercase text-red-600 dark:text-red-400"><AlertTriangle className="h-4 w-4" /> Necesito material del cliente</p>
                     {task.client_material_note && <MarkdownBody text={task.client_material_note} className="mt-2 text-sm text-foreground/85" />}
+                    <MaterialProvidedButton disabled={saving || changingStatus} onProvide={async () => {
+                      const res = await fetch(`/api/tasks/${task.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action_type: 'material_provided' }) });
+                      const json = await res.json();
+                      if (!res.ok) throw new Error(json.error || 'No se pudo registrar el material brindado');
+                      onTaskUpdated({ ...task, ...json.data });
+                    }} />
                   </div>
                 )}
                   <div className="space-y-2">
@@ -603,11 +613,11 @@ export function TaskDetailModal({ task, open, onOpenChange, onTaskUpdated, onTas
           <div className="tm-work-comment-panel flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl bg-muted/25 p-4">
             <p className="mb-3 flex shrink-0 items-center gap-2 text-xs font-semibold uppercase tracking-wider text-foreground/80">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500/15"><MessageSquare className="h-3.5 w-3.5 text-sky-600" /></span>
-              Comentarios ({comments.length})
+               ACTIVIDAD
             </p>
             <Scroller className="mb-3 flex-1" innerClassName="space-y-4">
-              {loadingComments && comments.length === 0 ? <ContentSkeleton variant="comments" label="Cargando comentarios" /> : comments.length === 0 && <p className="py-6 text-center text-sm italic text-muted-foreground/50">Sin comentarios</p>}
-              {comments.map(c => (
+              {loadingComments && comments.length === 0 && <ContentSkeleton variant="comments" label="Cargando actividad" />}
+              <EntityActivity type="task" entityId={task.id} refreshKey={JSON.stringify(task)} comments={comments}>{c => (
                 <TaskCommentItem key={c.id} comment={c} currentUserId={user?.id} onReply={setReplyTo} onDelete={deleteComment}
                   editingCommentId={editingCommentId} setEditingCommentId={setEditingCommentId}
                   editCommentContent={editCommentContent} setEditCommentContent={setEditCommentContent}
@@ -618,7 +628,7 @@ export function TaskDetailModal({ task, open, onOpenChange, onTaskUpdated, onTas
                   }}
                   cancelCommentEdit={() => { setEditingCommentId(null); setEditCommentContent(''); }}
                   savingCommentEdit={savingCommentEdit} readers={reads.readers} onToggleRead={reads.toggle} readPendingId={reads.pending} />
-              ))}
+              )}</EntityActivity>
             </Scroller>
             <div className="shrink-0 space-y-2 pt-3">
               {replyTo && (() => {
@@ -702,7 +712,7 @@ function TaskCommentItem({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className={cn('font-semibold', isReply ? 'text-xs' : 'text-sm')}>{comment.user?.full_name || 'Usuario'}</span>
-            <span className="text-[11px] text-muted-foreground">{getTimeAgo(comment.created_at)}</span>
+            <span className="text-[11px] text-muted-foreground">{activityTimestamp(comment.created_at)}</span>
           </div>
           {isEditing ? (
             <div className="mt-1.5 space-y-1.5">
@@ -737,7 +747,7 @@ function TaskCommentItem({
       </div>
       {comment.replies && comment.replies.length > 0 && (
         <div className="ml-12 mt-2 space-y-3 border-l-2 border-border/30 pl-4">
-          {comment.replies.map(r => (
+          {[...comment.replies].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).map(r => (
             <TaskCommentItem key={r.id} comment={r} currentUserId={currentUserId} isReply onReply={onReply} onDelete={onDelete}
               editingCommentId={editingCommentId} setEditingCommentId={setEditingCommentId}
               editCommentContent={editCommentContent} setEditCommentContent={setEditCommentContent}
@@ -750,11 +760,3 @@ function TaskCommentItem({
   );
 }
 
-function getTimeAgo(dateStr: string): string {
-  const min = Math.floor((Date.now() - new Date(dateStr).getTime()) / 60000);
-  if (min < 1) return 'ahora';
-  if (min < 60) return `hace ${min}m`;
-  const h = Math.floor(min / 60);
-  if (h < 24) return `hace ${h}h`;
-  return `hace ${Math.floor(h / 24)}d`;
-}

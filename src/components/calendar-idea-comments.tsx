@@ -1,5 +1,6 @@
 'use client';
 import { ContentSkeleton } from '@/components/content-skeleton';
+import { ActivityEventRow, activitySentence } from '@/components/entity-activity';
 
 import { useMemo, useState } from 'react';
 import { format } from 'date-fns';
@@ -102,9 +103,8 @@ export function CalendarIdeaComments({
       if (existing) existing.items.push(c);
       else map.set(c.idea.id, { idea: ideaById.get(c.idea.id) ?? null, meta: c.idea, items: [c] });
     }
-    return [...map.values()].sort((a, b) =>
-      (a.meta?.publish_date || '').localeCompare(b.meta?.publish_date || ''),
-    );
+    for (const group of map.values()) group.items.sort((a, b) => b.created_at.localeCompare(a.created_at));
+    return [...map.values()].sort((a, b) => (b.items[0]?.created_at || '').localeCompare(a.items[0]?.created_at || ''));
   }, [comments, ideaById]);
 
   const visible = useMemo(() => {
@@ -114,7 +114,7 @@ export function CalendarIdeaComments({
         (g.meta?.title || '').toLowerCase().includes(needle) ||
         g.items.some(
           c =>
-            c.content.toLowerCase().includes(needle) ||
+            (c.activity ? `${c.activity.actor?.full_name || ''} ${activitySentence(c.activity)}` : c.content).toLowerCase().includes(needle) ||
             c.replies.some(r => r.content.toLowerCase().includes(needle)),
         ),
     );
@@ -165,7 +165,7 @@ export function CalendarIdeaComments({
     <section className={cn('rounded-2xl border border-border bg-card p-4 md:p-5', className)}>
       <header className="mb-3 flex items-center gap-2">
         <MessageSquare className="h-4 w-4 text-primary" />
-        <h3 className="text-sm font-semibold text-foreground">{title || 'Comentarios de las ideas'}</h3>
+        <h3 className="text-sm font-semibold text-foreground">{title?.replace('Comentarios', 'Actividad') || 'Actividad de las ideas'}</h3>
         {totalComments > 0 && (
           <span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
             {totalComments}
@@ -174,14 +174,14 @@ export function CalendarIdeaComments({
       </header>
 
       {error && (
-        <p className="mb-2 text-xs text-muted-foreground">No se pudieron cargar los comentarios.</p>
+        <p role="alert" className="mb-2 text-xs text-destructive">{error}</p>
       )}
 
       {loading ? (
         <ContentSkeleton variant="comments" label="Cargando comentarios" />
       ) : groups.length === 0 ? (
         <p className="py-2 text-xs text-muted-foreground">
-          Ninguna idea de este mes tiene comentarios todavía.
+          Ninguna idea de este mes tiene actividad todavía.
         </p>
       ) : (
         <>
@@ -265,9 +265,9 @@ export function CalendarIdeaComments({
                             <ChevronRight
                               className={cn('h-3 w-3 transition-transform', isOpen && 'rotate-90')}
                             />
-                            En esta idea se dejaron{' '}
+                            Actividad en esta idea:{' '}
                             <span className="font-semibold text-foreground/70">
-                              {count} {count === 1 ? 'comentario' : 'comentarios'}
+                              {count} {count === 1 ? 'registro' : 'registros'}
                             </span>
                           </span>
                           {group.meta?.publish_date && (
@@ -295,7 +295,7 @@ export function CalendarIdeaComments({
 
                     {isOpen && (
                       <ul className="space-y-3 border-t border-border bg-muted/20 p-3">
-                        {group.items.map(comment => (
+                        {group.items.map(comment => comment.activity ? <li key={comment.id}><ActivityEventRow event={comment.activity} /></li> : (
                           <li key={comment.id} className="group flex gap-2.5">
                             <Avatar className="h-7 w-7 shrink-0">
                               {comment.user?.avatar_url && (
@@ -338,7 +338,7 @@ export function CalendarIdeaComments({
 
                               {comment.replies.length > 0 && (
                                 <ul className="mt-2 space-y-2 border-l-2 border-border pl-3">
-                                  {comment.replies.map(reply => (
+                                  {[...comment.replies].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).map(reply => (
                                     <li key={reply.id} className="group flex gap-2">
                                       <CornerDownRight className="mt-1 h-3 w-3 shrink-0 text-muted-foreground/60" />
                                       <div className="min-w-0 flex-1">

@@ -1,5 +1,6 @@
 'use client';
-import { PageSkeleton } from '@/components/content-skeleton';
+import { ContentSkeleton } from '@/components/content-skeleton';
+import { PublicClientShell } from '@/components/client-portal-skeleton';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Send, MessageCircle, Loader2, RefreshCw, ShoppingBag, LogIn, User, Eye, EyeOff, LogOut, Plus, Copy, Sun, Moon, LayoutGrid, List as ListIcon } from 'lucide-react';
@@ -33,7 +34,9 @@ import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type Dra
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import { MinimizedDock } from '@/components/minimized-dock';
+import { useMinimizedStore } from '@/store/minimized-store';
 import { CalendarClientPortal } from '@/components/calendar-client-portal';
+import { CalendarViewerProfile } from '@/components/calendar-viewer-profile';
 import type { MentionUser } from '@/components/mention';
 
 interface CalendarData {
@@ -57,6 +60,7 @@ interface Viewer {
   color: string;
   email?: string;
   authToken?: string;
+  avatar_url?: string | null;
 }
 
 const GUEST_COLORS = ['#6366f1', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#3b82f6', '#14b8a3'];
@@ -106,9 +110,9 @@ function AuthGate({ token, client, calendarType, onEnter }: {
       if (error || !data.session) { setLoginError(error?.message || 'Credenciales incorrectas'); return; }
       const session = data.session;
       const userId = session.user.id;
-      const { data: userData } = await supabase.from('users').select('full_name').eq('id', userId).single();
+      const { data: userData } = await supabase.from('users').select('full_name, avatar_url').eq('id', userId).single();
       const name = userData?.full_name || data.session.user.email || 'Usuario';
-      onEnter({ type: 'user', name, color: GUEST_COLORS[0], authToken: session.access_token });
+      onEnter({ type: 'user', name, avatar_url: userData?.avatar_url, color: GUEST_COLORS[0], authToken: session.access_token });
     } catch {
       setLoginError('Error al iniciar sesión');
     } finally {
@@ -460,19 +464,25 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
   const [calendarType, setCalendarType] = useState<'social' | 'ads'>('social');
   const [authMode, setAuthMode] = useState<AuthMode>('loading');
   const [viewer, setViewer] = useState<Viewer | null>(null);
-  const [data, setData] = useState<CalendarData | null>(null);
+  const [calendarData, setData] = useState<CalendarData | null>(null);
+  const [metadata, setMetadata] = useState<CalendarData | null>(null);
+  const data = calendarData || metadata;
   const [fetchLoading, setFetchLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [viewMonth, setViewMonth] = useState('');
   const [isPortal, setIsPortal] = useState(false);
   const [portalOverview, setPortalOverview] = useState(false);
+  const [portalMonth, setPortalMonth] = useState('');
   const [viewMode, setViewMode] = useState<'month' | 'list'>('month');
   const isMobile = useIsMobile();
   const effectiveView: 'month' | 'list' = isMobile ? 'list' : viewMode;
   const [search, setSearch] = useState('');
   const [activeTypes, setActiveTypes] = useState<Set<PostType>>(new Set(Object.keys(POST_TYPE_CONFIG) as PostType[]));
   const [selectedIdea, setSelectedIdea] = useState<SocialIdea | null>(null);
+  const { items: minimizedItems, minimize, remove: removeMinimized } = useMinimizedStore();
   const calendarRevision = useRef(0);
+  const calendarRequest = useRef(0);
+  const overviewReturnUrl = useRef<string | null>(null);
   const [newIdeaDate, setNewIdeaDate] = useState<string | null>(null);
   const [initialIdeaId, setInitialIdeaId] = useState<string | null>(null);
   const [activeIdea, setActiveIdea] = useState<SocialIdea | null>(null);
@@ -480,6 +490,26 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
   const { theme, setTheme } = useTheme();
 
   useEffect(() => { params.then(p => setToken(p.token)); }, [params]);
+
+  useEffect(() => {
+    const restore = (event: PopStateEvent) => {
+      const query = new URLSearchParams(window.location.search);
+      const month = query.get('month') || '';
+      const valid = /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+      calendarRevision.current += 1;
+      const returnUrl = query.has('idea') && typeof event.state?.portalIdeaReturnUrl === 'string' ? event.state.portalIdeaReturnUrl : null;
+      overviewReturnUrl.current = returnUrl;
+      setPortalMonth(returnUrl ? new URL(returnUrl, window.location.origin).searchParams.get('month') || '' : valid ? month : '');
+      setPortalOverview(isPortal && (!valid || query.get('view') === 'portal'));
+      if (valid) setViewMonth(month);
+      setCalendarType(query.get('type') === 'ads' ? 'ads' : 'social');
+      setSelectedIdea(null);
+      setInitialIdeaId(query.get('idea'));
+      setSearch('');
+    };
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
+  }, [isPortal]);
 
   useEffect(() => {
     const { data: { subscription } } = getSupabase().auth.onAuthStateChange((event, session) => {
@@ -508,9 +538,9 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
         const supabase = getSupabase();
         const { data: { session } } = await supabase.auth.getSession();
         if (session?.access_token) {
-          const { data: userData } = await supabase.from('users').select('full_name').eq('id', session.user.id).single();
+          const { data: userData } = await supabase.from('users').select('full_name, avatar_url').eq('id', session.user.id).single();
           const name = userData?.full_name || session.user.email || 'Usuario';
-          setViewer({ type: 'user', name, color: GUEST_COLORS[0], authToken: session.access_token });
+          setViewer({ type: 'user', name, avatar_url: userData?.avatar_url, color: GUEST_COLORS[0], authToken: session.access_token });
           setAuthMode('authenticated');
           return;
         }
@@ -526,25 +556,30 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
     if (!token) return;
     if (!viewer?.authToken && viewer?.type === 'guest' && !viewer.email) return;
     const silent = !!opts?.silent;
+    const request = ++calendarRequest.current;
     const revision = calendarRevision.current;
-    if (!silent) setFetchLoading(true);
+    setFetchLoading(true);
     setError(null);
     if (!viewMonth) {
       fetch(`/api/calendar-links/${token}?type=${calendarType}&meta=1`)
         .then(r => r.json())
         .then(json => {
           if (!json.client) throw new Error(json.error || 'Calendario no encontrado');
-          setCalendarType(json.calendar_type);
+          if (revision !== calendarRevision.current || request !== calendarRequest.current) return;
+          setMetadata({ client: json.client, calendar_type: json.calendar_type, ideas: [], attachments_by_idea: {}, material_links_by_idea: {}, comments_by_idea: {}, ecommerce_dates: [], users: [] });
+          if (!initialIdeaId) setCalendarType(json.calendar_type);
           const requested = new URLSearchParams(window.location.search).get('month') || '';
           setIsPortal(!!json.portal);
-          setPortalOverview(!!json.portal && !/^\d{4}-(0[1-9]|1[0-2])$/.test(requested));
+          setPortalMonth(/^\d{4}-(0[1-9]|1[0-2])$/.test(requested) ? requested : '');
+          setPortalOverview(!!json.portal && (!/^\d{4}-(0[1-9]|1[0-2])$/.test(requested) || new URLSearchParams(window.location.search).get('view') === 'portal'));
           setViewMonth(json.month || (/^\d{4}-(0[1-9]|1[0-2])$/.test(requested) ? requested : format(new Date(), 'yyyy-MM')));
         })
-        .catch(e => setError(e.message))
-        .finally(() => setFetchLoading(false));
+        .catch(e => { if (request === calendarRequest.current) setError(e.message); })
+        .finally(() => { if (request === calendarRequest.current) setFetchLoading(false); });
       return;
     }
     const query = new URLSearchParams({ type: calendarType, month: viewMonth });
+    if (initialIdeaId) query.set('idea', initialIdeaId);
     fetch(`/api/calendar-links/${token}?${query}`, {
       headers: viewer?.authToken ? { Authorization: `Bearer ${viewer.authToken}` } : {},
     }).then(async response => {
@@ -553,13 +588,14 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
       return json;
     })
       .then(result => {
-        if (revision !== calendarRevision.current) return;
+        if (revision !== calendarRevision.current || request !== calendarRequest.current) return;
         if (!result.client) throw new Error('Calendario no encontrado');
         setData(result);
+        if (initialIdeaId && result.month && result.month !== viewMonth) setViewMonth(result.month);
       })
-      .catch(e => { if (!silent) setError(e.message); })
-      .finally(() => { if (!silent) setFetchLoading(false); });
-  }, [token, viewMonth, calendarType, viewer]);
+      .catch(e => { if (!silent && request === calendarRequest.current) setError(e.message); })
+       .finally(() => { if (request === calendarRequest.current) setFetchLoading(false); });
+  }, [token, viewMonth, calendarType, viewer, initialIdeaId]);
 
   // Se mantiene al día solo: cada cambio en el calendario interno (nombres, estados,
   // fechas, piezas nuevas) aparece acá sin que el cliente tenga que recargar.
@@ -576,9 +612,9 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
 
   useEffect(() => {
     if (!initialIdeaId || !data?.ideas.length || selectedIdea) return;
-    const idea = data.ideas.find(item => item.id === initialIdeaId);
+    const idea = data.ideas.find(item => item.id === initialIdeaId && ideaCalendarType(item, calendarType) === calendarType);
     if (idea) setSelectedIdea(idea);
-  }, [initialIdeaId, data?.ideas, selectedIdea?.id]);
+  }, [initialIdeaId, data?.ideas, selectedIdea?.id, calendarType]);
 
   useEffect(() => {
     if (!selectedIdea || initialIdeaId === selectedIdea.id) return;
@@ -600,6 +636,7 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
     localStorage.removeItem(getStorageKey(token!, calendarType));
     setViewer(null);
     setData(null);
+    setMetadata(null);
     setError(null);
     setViewMonth('');
     setIsPortal(false); setPortalOverview(false);
@@ -612,6 +649,15 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
   const closeSelectedIdea = () => {
     setSelectedIdea(null);
     setInitialIdeaId(null);
+    if (overviewReturnUrl.current) {
+      const url = new URL(overviewReturnUrl.current, window.location.origin);
+      setPortalOverview(true);
+      setPortalMonth(url.searchParams.get('month') || '');
+      const { portalIdeaReturnUrl: _, ...state } = window.history.state || {};
+      window.history.replaceState(state, '', overviewReturnUrl.current);
+      overviewReturnUrl.current = null;
+      return;
+    }
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
       if (url.searchParams.has('idea')) { url.searchParams.delete('idea'); window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`); }
@@ -639,31 +685,46 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
   const handleAddNewIdea = (date: string) => setNewIdeaDate(date);
 
   const openPortalMonth = (month: string, type: 'social' | 'ads', idea?: string) => {
-    if (!isPortal) type = data?.calendar_type || calendarType;
-    calendarRevision.current += 1;
+    const fromOverview = !!idea && portalOverview;
+    const returnUrl = fromOverview ? `${window.location.pathname}${window.location.search}${window.location.hash}` : null;
+    overviewReturnUrl.current = returnUrl;
     setSelectedIdea(null); setInitialIdeaId(idea || null);
-    setViewMonth(month); setCalendarType(type); setPortalOverview(false); setSearch('');
+    setViewMonth(month); setCalendarType(type);
+    if (!fromOverview) { setPortalMonth(month); setPortalOverview(false); setSearch(''); }
     const url = new URL(window.location.href);
     url.searchParams.set('month', month); url.searchParams.set('type', type);
+    if (fromOverview) url.searchParams.set('view', 'portal'); else url.searchParams.delete('view');
     if (idea) url.searchParams.set('idea', idea); else url.searchParams.delete('idea');
-    window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+    window.history.pushState(returnUrl ? { portalIdeaReturnUrl: returnUrl } : null, '', `${url.pathname}${url.search}${url.hash}`);
+  };
+
+  const selectPortalMonth = (month: string) => {
+    overviewReturnUrl.current = null;
+    calendarRevision.current += 1;
+    setPortalOverview(true); setPortalMonth(month); setSelectedIdea(null); setInitialIdeaId(null);
+    if (month) setViewMonth(month);
+    const url = new URL(window.location.href);
+    if (month) url.searchParams.set('month', month); else url.searchParams.delete('month');
+    url.searchParams.set('view', 'portal');
+    url.searchParams.delete('idea');
+    window.history.pushState(null, '', `${url.pathname}${url.search}${url.hash}`);
   };
 
   const monthNames = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 
   if (authMode === 'loading' || !token) {
-    return <div className="min-h-screen bg-background"><PageSkeleton variant="calendar" /></div>;
+    return <PublicClientShell />;
   }
 
   if (authMode === 'gate') {
     return <GateWithClientFetch token={token} calendarType={calendarType} onEnter={handleViewerEnter} />;
   }
 
-  if (!data && fetchLoading) {
-    return <div className="min-h-screen bg-background"><PageSkeleton variant="calendar" /></div>;
+  if (!data && !error) {
+    return <PublicClientShell />;
   }
 
-  if (error || !data) {
+  if (!data) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-6 text-center">
         <div className="w-full max-w-md space-y-4">
@@ -682,7 +743,7 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
   const isAds = calendarType === 'ads';
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="client-portal-ui min-h-screen bg-[#f1f5f9] dark:bg-background">
       <CalendarIdeaActionsContext.Provider value={async (idea, action) => {
         if (!viewer?.authToken || !data) throw new Error('Iniciá sesión para modificar el calendario');
         const type = ideaCalendarType(idea, data.calendar_type);
@@ -698,10 +759,10 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
           setData(current => current ? { ...current, ideas: [...current.ideas, created] } : current);
           setSelectedIdea(created);
         } else if (action === 'delete') {
-          setData(current => current ? { ...current, ideas: current.ideas.filter(item => item.id !== idea.id) } : current);
+          setData(current => current ? { ...current, ideas: current.ideas.filter(item => item.id !== idea.id || ideaCalendarType(item, calendarType) !== type) } : current);
           if (selectedIdea?.id === idea.id) closeSelectedIdea();
         } else {
-          setData(current => current ? { ...current, ideas: current.ideas.map(item => item.id === idea.id ? { ...item, status: action } : item) } : current);
+          setData(current => current ? { ...current, ideas: current.ideas.map(item => item.id === idea.id && ideaCalendarType(item, calendarType) === type ? { ...item, status: action } : item) } : current);
           setSelectedIdea(current => current?.id === idea.id ? { ...current, status: action } : current);
         }
         fetchCalendar({ silent: true });
@@ -712,10 +773,11 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
           <img src="/merco-dark-mode.svg" alt="Merco" className="hidden h-6 w-auto dark:block" />
           <span className="border-l border-border pl-3 text-xs text-muted-foreground">Nexus</span>
         </div>
-        <nav aria-label="Acciones del calendario" className="ml-auto flex items-center gap-2">
-          <button type="button" title="Actualizar" onClick={() => fetchCalendar()} disabled={fetchLoading} aria-label={fetchLoading ? 'Actualizando calendario' : 'Actualizar calendario'} aria-busy={fetchLoading}
+        <nav aria-label="Acciones del calendario" className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2 pr-12 sm:pr-16">
+          {viewer?.authToken && <CalendarViewerProfile token={token} authToken={viewer.authToken} onUpdate={profile => setViewer(current => current ? { ...current, name: profile.full_name, avatar_url: profile.avatar_url } : current)} />}
+          <button type="button" title="Actualizar" onClick={() => { calendarRevision.current += 1; fetchCalendar(); }} disabled={fetchLoading} aria-label={fetchLoading ? 'Actualizando calendario' : 'Actualizar calendario'} aria-busy={fetchLoading}
             className="tm-press flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:text-foreground disabled:opacity-60">
-            <RefreshCw aria-hidden="true" className={cn('h-4 w-4', fetchLoading && 'animate-spin')} />
+             <RefreshCw aria-hidden="true" className={cn('h-4 w-4', fetchLoading && 'animate-pulse motion-reduce:animate-none')} />
           </button>
           <Button variant="ghost" size="icon" className="h-10 w-10 rounded-full border border-border bg-card" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}>
             {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
@@ -726,6 +788,7 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
         </nav>
       </header>
       <div className="w-full min-w-0 space-y-6 px-4 py-6 md:px-8 md:py-10">
+        {error && <p role="alert" className="rounded-xl border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
         <div className="flex min-w-0 items-center justify-between flex-wrap gap-4">
           <div className="flex min-w-0 items-center gap-3">
             {data.client.logo_url ? (
@@ -739,12 +802,13 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
               <div className="flex items-center gap-2">
                 {isAds && <ShoppingBag className="h-4 w-4 text-violet-500" />}
                   <h1 className="break-words text-3xl md:text-4xl font-medium tracking-tight text-foreground">
-                  {isAds ? 'Piezas para ADS' : 'Calendario de Redes'} · {data.client.name}
+                  {portalOverview ? 'Centro de control' : isAds ? 'Piezas para ADS' : 'Calendario de Redes'} · {data.client.name}
                 </h1>
               </div>
               {viewer && (
                 <div className="flex items-center gap-2 mt-0.5">
                   <Avatar className="h-5 w-5">
+                    {viewer.avatar_url && <img src={viewer.avatar_url} alt="" className="h-full w-full object-cover" />}
                     <AvatarFallback className="text-[9px] font-bold" style={{ backgroundColor: viewer.color + '30', color: viewer.color }}>
                       {viewer.name.charAt(0).toUpperCase()}
                     </AvatarFallback>
@@ -760,10 +824,10 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
         </div>
 
         {viewer?.authToken && <>
-          {isPortal && !portalOverview && <Button variant="outline" className="rounded-full" onClick={() => { setPortalOverview(true); closeSelectedIdea(); const url = new URL(window.location.href); url.searchParams.delete('month'); url.searchParams.delete('type'); window.history.replaceState(null, '', `${url.pathname}${url.search}`); }}>Todos los meses</Button>}
-          <CalendarClientPortal token={token} authToken={viewer.authToken} overview={portalOverview} onOpen={openPortalMonth} />
+          <CalendarClientPortal token={token} authToken={viewer.authToken} overview={portalOverview} selectedMonth={portalOverview ? portalMonth : viewMonth} refreshKey={calendarRevision.current} showPortalNavigation={isPortal} onOpen={openPortalMonth} onSelectMonth={selectPortalMonth} />
         </>}
-        {!portalOverview && <>
+        {!portalOverview && !calendarData && <ContentSkeleton variant="calendar" label="Cargando el calendario del mes" />}
+        {!portalOverview && calendarData && <div aria-busy={fetchLoading} className="space-y-6">
         <div className={CALENDAR_COLUMNS}>
         <div className="min-w-0 space-y-4">
           <div className={CALENDAR_TOOLBAR}>
@@ -877,7 +941,7 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
           }}
           title="Comentarios de las ideas"
         />} />
-        </>}
+        </div>}
       </div>
 
       {viewer && <SocialNewIdeaDialog
@@ -904,6 +968,14 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
       {selectedIdea && data && (
         <SocialIdeaModal
           idea={selectedIdea}
+          onMinimize={() => {
+            minimize({
+              id: selectedIdea.id, type: 'idea', title: ideaName(selectedIdea), clientId: data.client.id,
+              ideaCalendarType: ideaCalendarType(selectedIdea, calendarType),
+              publicContext: { token, page: 'calendar', month: viewMonth, portal: portalOverview, url: `${window.location.pathname}${window.location.search}${window.location.hash}`, returnUrl: overviewReturnUrl.current },
+            });
+            closeSelectedIdea();
+          }}
           open={!!selectedIdea}
           onOpenChange={(open) => { if (!open) closeSelectedIdea(); }}
           onIdeaUpdated={(updatedIdea) => {
@@ -911,7 +983,7 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
             setSelectedIdea(current => current?.id === updatedIdea.id ? { ...current, ...updatedIdea } : current);
             setData(current => current ? {
               ...current,
-              ideas: current.ideas.map(i => i.id === updatedIdea.id ? { ...i, ...updatedIdea } : i),
+              ideas: current.ideas.map(i => i.id === updatedIdea.id && ideaCalendarType(i, calendarType) === ideaCalendarType(selectedIdea, calendarType) ? { ...i, ...updatedIdea } : i),
             } : current);
             fetchCalendar({ silent: true });
           }}
@@ -926,8 +998,18 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
             if (!res.ok) throw new Error(json.error || 'No se pudo cambiar el estado');
             return { ...selectedIdea, status: json.data.status };
           }}
+          publicMaterialProvided={async () => {
+            if (!viewer?.authToken) throw new Error('Iniciá sesión para registrar el material');
+            const res = await fetch(`/api/calendar-links/${token}/actions`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${viewer.authToken}` },
+              body: JSON.stringify({ action_type: 'material_provided', idea_id: selectedIdea.id, calendar_type: ideaCalendarType(selectedIdea, data.calendar_type) }),
+            });
+            const json = await res.json();
+            if (!res.ok) throw new Error(json.error || 'No se pudo registrar el material brindado');
+            return { ...selectedIdea, ...json.data };
+          }}
           onIdeaDeleted={() => {
-            setData(current => current ? { ...current, ideas: current.ideas.filter(i => i.id !== selectedIdea.id) } : current);
+            setData(current => current ? { ...current, ideas: current.ideas.filter(i => i.id !== selectedIdea.id || ideaCalendarType(i, calendarType) !== ideaCalendarType(selectedIdea, calendarType)) } : current);
             closeSelectedIdea();
             fetchCalendar({ silent: true });
           }}
@@ -944,9 +1026,33 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
           calendarType={ideaCalendarType(selectedIdea, calendarType)}
           publicMaterialLinks={data.material_links_by_idea?.[selectedIdea.id] || []}
           publicAttachments={data.attachments_by_idea?.[selectedIdea.id] || []}
-           publicComments={<PublicIdeaComments key={selectedIdea.id} idea={selectedIdea} shareToken={token} viewerAuthToken={viewer?.authToken} calendarType={ideaCalendarType(selectedIdea, calendarType)} onChanged={() => fetchCalendar()} />}
+           publicComments={<PublicIdeaComments key={`${ideaCalendarType(selectedIdea, calendarType)}:${selectedIdea.id}`} idea={selectedIdea} shareToken={token} viewerAuthToken={viewer?.authToken} calendarType={ideaCalendarType(selectedIdea, calendarType)} onChanged={() => fetchCalendar()} />}
         />
       )}
+      {viewer?.authToken && calendarData && !error && <MinimizedDock
+        items={minimizedItems.flatMap(item => {
+          if (item.type !== 'idea' || item.publicContext?.page !== 'calendar' || item.publicContext.token !== token || item.clientId !== calendarData.client.id) return [];
+          const idea = calendarData.ideas.find(idea => idea.id === item.id && ideaCalendarType(idea, calendarType) === item.ideaCalendarType);
+          if (!idea || (metadata?.month && !idea.publish_date.startsWith(`${metadata.month}-`))) return [];
+          return [{ ...item, title: ideaName(idea), subtitle: calendarData.client.name }];
+        })}
+        onRestore={item => {
+          const idea = calendarData.ideas.find(idea => idea.id === item.id && ideaCalendarType(idea, calendarType) === item.ideaCalendarType);
+          if (!idea) return;
+          const context = item.publicContext;
+          // Only restore same-link relative URLs; never navigate to dashboard routes.
+          const url = new URL(context?.url || window.location.href, window.location.origin);
+          if (url.origin !== window.location.origin || url.pathname !== window.location.pathname) return;
+          overviewReturnUrl.current = context?.returnUrl?.startsWith(`${window.location.pathname}?`) ? context.returnUrl : null;
+          setPortalOverview(!!context?.portal);
+          if (context?.month) setViewMonth(context.month);
+          setCalendarType(item.ideaCalendarType || 'social');
+          setInitialIdeaId(null);
+          window.history.replaceState(overviewReturnUrl.current ? { portalIdeaReturnUrl: overviewReturnUrl.current } : null, '', `${url.pathname}${url.search}${url.hash}`);
+          setSelectedIdea(idea);
+          removeMinimized(item.id);
+        }}
+      />}
       </CalendarIdeaActionsContext.Provider>
     </div>
   );
@@ -981,7 +1087,7 @@ function GateWithClientFetch({ token, calendarType, onEnter }: {
     );
   }
   if (!client) {
-    return <div className="min-h-screen bg-background"><PageSkeleton variant="calendar" /></div>;
+    return <PublicClientShell />;
   }
   return <AuthGate token={token} client={client} calendarType={calendarType} onEnter={onEnter} />;
 }

@@ -142,7 +142,7 @@ export function useSocialAttachments(ideaId: string | null) {
   return { attachments, loading, refetch: fetchAttachments, addAttachment, removeAttachment };
 }
 
-export function useSocialComments(ideaId: string | null) {
+export function useSocialComments(ideaId: string | null, calendarType: 'social' | 'ads' = 'social') {
   const [comments, setComments] = useState<SocialComment[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -150,19 +150,19 @@ export function useSocialComments(ideaId: string | null) {
     if (!ideaId) { setComments([]); return; }
     setLoading(true);
     try {
-      const res = await fetch(`/api/social-comments?idea_id=${ideaId}`);
+      const res = await fetch(`/api/social-comments?idea_id=${ideaId}&calendar_type=${calendarType}`);
       const json = await res.json();
       setComments(json.data || []);
     } catch { /* */ } finally {
       setLoading(false);
     }
-  }, [ideaId]);
+  }, [ideaId, calendarType]);
 
   useEffect(() => { fetchComments(); }, [fetchComments]);
 
   const addComment = useCallback(async (userId: string, content: string, parentId?: string) => {
     if (!ideaId) return;
-    const res = await fetch('/api/social-comments', {
+    const res = await fetch(`/api/social-comments?calendar_type=${calendarType}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ idea_id: ideaId, user_id: userId, content, parent_id: parentId || null }),
@@ -176,19 +176,19 @@ export function useSocialComments(ideaId: string | null) {
       return [...prev, json.data];
     });
     return json.data as SocialComment;
-  }, [ideaId]);
+  }, [ideaId, calendarType]);
 
   const deleteComment = useCallback(async (id: string) => {
-    const res = await fetch(`/api/social-comments/${id}`, { method: 'DELETE' });
-    if (!res.ok) return;
+    const res = await fetch(`/api/social-comments/${id}?calendar_type=${calendarType}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error((await res.json()).error || 'No se pudo eliminar el comentario');
     setComments(prev => prev.filter(c => c.id !== id).map(c => ({
       ...c,
       replies: (c.replies || []).filter(r => r.id !== id),
     })));
-  }, []);
+  }, [calendarType]);
 
   const updateComment = useCallback(async (id: string, content: string) => {
-    const res = await fetch(`/api/social-comments/${id}`, {
+    const res = await fetch(`/api/social-comments/${id}?calendar_type=${calendarType}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ content }),
@@ -202,7 +202,7 @@ export function useSocialComments(ideaId: string | null) {
       return c;
     }));
     return updated;
-  }, []);
+  }, [calendarType]);
 
   return { comments, loading, refetch: fetchComments, addComment, deleteComment, updateComment };
 }
