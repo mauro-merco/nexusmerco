@@ -9,13 +9,14 @@ export type CalendarView = 'redes' | 'tareas';
 
 export function calendarHref(
   clientId: string,
-  opts: { view?: CalendarView | string | null; month?: string | null; idea?: string | null; vista?: string | null } = {},
+  opts: { view?: CalendarView | string | null; month?: string | null; idea?: string | null; vista?: string | null; type?: 'social' | 'ads' } = {},
 ): string {
   const base = `/calendarios/${clientId}${opts.view === 'tareas' ? '/tareas' : ''}`;
   const params = new URLSearchParams();
   if (opts.month && /^\d{4}-\d{2}$/.test(opts.month)) params.set('month', opts.month);
   if (opts.vista === 'agenda') params.set('vista', 'agenda');
   if (opts.idea && opts.view !== 'tareas') params.set('idea', opts.idea);
+  if (opts.type === 'ads' && opts.view !== 'tareas') params.set('type', 'ads');
   const qs = params.toString();
   return qs ? `${base}?${qs}` : base;
 }

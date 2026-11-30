@@ -168,8 +168,15 @@ export function SocialIdeaModal({ idea, open, onOpenChange, onIdeaUpdated, onIde
 
   const copyIdeaLink = useCallback(async () => {
     if (typeof window === 'undefined') return;
-    const url = window.location.origin + calendarHref(idea.client_id, { month: idea.publish_date.slice(0, 7), idea: idea.id });
-    await navigator.clipboard.writeText(url);
+    const url = new URL(calendarHref(idea.client_id, { month: idea.publish_date.slice(0, 7), idea: idea.id, type: calendarType }), window.location.origin);
+    if (window.location.pathname.startsWith('/c/')) {
+      url.pathname = window.location.pathname;
+      url.searchParams.set('type', calendarType);
+      const current = new URLSearchParams(window.location.search);
+      if (current.get('view') === 'portal') url.searchParams.set('view', 'portal');
+      if (current.get('vista') === 'agenda') url.searchParams.set('vista', 'agenda');
+    }
+    await navigator.clipboard.writeText(url.toString());
     setCopiedLink(true); setTimeout(() => setCopiedLink(false), 1800);
   }, [calendarType, idea.client_id, idea.id, idea.publish_date]);
 

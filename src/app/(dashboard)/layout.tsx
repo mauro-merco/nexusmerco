@@ -1,6 +1,7 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { CalendarRouteAccess } from '@/components/calendar-route-access';
 import { PageSkeleton } from '@/components/content-skeleton';
 import Link from 'next/link';
 import { useEffect } from 'react';
@@ -19,6 +20,17 @@ import { initAuthSync } from '@/lib/auth-sync';
 import { BookOpenText } from 'lucide-react';
 
 export default function DashboardLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const calendar = pathname.match(/^\/calendarios\/([0-9a-f-]{36})(?:\/tareas)?\/?$/i);
+  if (calendar) return <CalendarRouteAccess key={pathname} clientId={calendar[1]}><DashboardShell>{children}</DashboardShell></CalendarRouteAccess>;
+  return <DashboardShell>{children}</DashboardShell>;
+}
+
+function DashboardShell({
   children,
 }: {
   children: React.ReactNode;

@@ -221,6 +221,12 @@ export const useAuthStore = create<AuthState>()(
                   return;
                 }
               } else if (res.status === 401) {
+                // Shared calendars authenticate the Supabase session independently of
+                // dashboard 2FA. Do not destroy it before deep-link resolution runs.
+                if (typeof window !== 'undefined' && /^\/(?:c\/[^/]+|calendarios\/[0-9a-f-]{36}(?:\/tareas)?)\/?$/i.test(window.location.pathname)) {
+                  set({ user: null, token: accessToken, isLoading: false });
+                  return;
+                }
                 // Token invalid or the 12h 2FA proof expired: force a fresh
                 // login instead of keeping a session that can't call any API.
                 await supabase.auth.signOut().catch(() => {});

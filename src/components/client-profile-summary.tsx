@@ -133,7 +133,7 @@ export function ClientProfileSummary({ clientId }: { clientId: string }) {
       if (!res.ok || !json.data) throw new Error(json.error || 'El origen ya no está disponible.');
       if (source === 'tasks') setSelectedTask(json.data);
       else {
-        router.push(calendarHref(clientId, { month: json.data.publish_date.slice(0, 7), idea: event.entity_id }));
+        router.push(calendarHref(clientId, { month: json.data.publish_date.slice(0, 7), idea: event.entity_id, type: source === 'ads-ideas' ? 'ads' : 'social' }));
       }
     } catch (e) {
       setSourceError(e instanceof Error ? e.message : 'No se pudo abrir el origen.');

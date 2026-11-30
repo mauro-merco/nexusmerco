@@ -503,6 +503,7 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
       setPortalOverview(isPortal && (!valid || query.get('view') === 'portal'));
       if (valid) setViewMonth(month);
       setCalendarType(query.get('type') === 'ads' ? 'ads' : 'social');
+      setViewMode(query.get('vista') === 'agenda' ? 'list' : 'month');
       setSelectedIdea(null);
       setInitialIdeaId(query.get('idea'));
       setSearch('');
@@ -529,6 +530,7 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
   useEffect(() => {
     if (!token) return;
     const type = new URLSearchParams(window.location.search).get('type') === 'ads' ? 'ads' : 'social';
+    setViewMode(new URLSearchParams(window.location.search).get('vista') === 'agenda' ? 'list' : 'month');
     setInitialIdeaId(new URLSearchParams(window.location.search).get('idea'));
     setCalendarType(type);
 
