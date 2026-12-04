@@ -95,7 +95,7 @@ export function EntityMedia({ type, id }: { type: 'task' | 'social_idea' | 'ads_
             const status = 'originalResponse' in error ? error.originalResponse?.getStatus() : undefined;
             reject(new Error(status === 403 && /row.level security/i.test(error.message) ? 'Storage rechazo la reserva de subida. Falta aplicar la migracion 00089_media_upload_policies.sql o revisar sus politicas en Supabase.' : status === 401 ? 'Tu sesion de Storage vencio. Volve a ingresar y reintenta la subida.' : 'No se pudo subir el archivo. Reintenta para continuar la misma subida.'));
           },
-          onSuccess: resolve,
+          onSuccess: () => resolve(),
         });
         uploadRef.current = upload;
         void upload.findPreviousUploads().then(previous => { if (previous[0]) upload.resumeFromPreviousUpload(previous[0]); upload.start(); }).catch(reject);
