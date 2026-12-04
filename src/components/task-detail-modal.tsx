@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { useTaskComments, useTaskAttachments } from '@/lib/hooks/use-tasks';
+import { EntityMedia } from '@/components/media-review';
 import { EntityActivity, activityTimestamp } from '@/components/entity-activity';
 import { useAuthStore } from '@/store/auth-store';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
@@ -495,7 +496,7 @@ export function TaskDetailModal({ task, open, onOpenChange, onTaskUpdated, onTas
           </aside>
 
           {/* PRINCIPAL */}
-          <Scroller innerClassName={cn('flex min-h-full flex-col gap-4 pb-40', !editing && 'tm-stagger')}>
+          <Scroller innerClassName={cn('flex min-h-full flex-col gap-4 pb-40 [&>*]:shrink-0', !editing && 'tm-stagger')}>
             {saveError && <div className="tm-pop rounded-xl bg-destructive/10 p-3 text-xs text-destructive">{saveError}</div>}
 
             {status === 'problemas' && !problemPrompt && (
@@ -579,6 +580,7 @@ export function TaskDetailModal({ task, open, onOpenChange, onTaskUpdated, onTas
               <MaterialLinks entityType="task" entityId={task.id} />
             </Module>
 
+            <EntityMedia key={task.id} type="task" id={task.id} />
             <Module icon={FileText} title="Documentos" tone="text-sky-600" toneBg="bg-sky-500/15">
               <DocumentPanel taskId={task.id} clientId={task.client_id} variant="grid" emptyText="Creá un documento desde acá o adjuntá uno que ya exista." />
             </Module>

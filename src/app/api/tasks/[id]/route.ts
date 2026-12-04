@@ -5,6 +5,7 @@ import { canAccessClient, getRequestUser, isStaff } from '@/lib/api-security';
 import { logActivity, type ActivityLogInput } from '@/lib/activity-events';
 import { departmentInfo, calculateDueDate } from '@/lib/department-config';
 import { validateTaskClosure, EFFORT_LABELS } from '@/lib/task-closure';
+import { taskMediaBackup } from '@/lib/task-media-backup';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -80,6 +81,14 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       return NextResponse.json({ data });
     }
     if (body.status === 'cerrada' && targetTask.status !== 'cerrada') {
+      const backup = await taskMediaBackup(supabase, id);
+      if (!backup.ready) {
+        if (!isStaff(user)) return NextResponse.json({ error: 'Solo el equipo puede completar el backup de piezas' }, { status: 403 });
+        const { error: markerError } = await supabase.from('tasks').update({ closure_backup_pending: true }).eq('id', id).neq('status', 'cerrada');
+        if (markerError) throw markerError;
+        await logActivity(supabase, { clientId: targetTask.client_id, area: 'task', entityType: 'task', entityId: id, entityTitle: targetTask.title, action: 'backup_required', detail: 'Esta tarea no tiene backup de piezas', actorId: user.id });
+        return NextResponse.json({ error: backup.pending ? 'Termina o cancela las subidas pendientes antes de cerrar. La tarea sigue abierta.' : 'Esta tarea no tiene backup de piezas. Prepara el ZIP de esta tarea, subilo a Drive y confirma el respaldo. La tarea sigue abierta.', code: 'backup_required', task_id: id }, { status: 409 });
+      }
       const error = validateTaskClosure(body);
       if (error) return NextResponse.json({ error, code: 'task_closure_required' }, { status: 422 });
     }
@@ -88,6 +97,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: 'Responsable, ejecutor y control son obligatorios' }, { status: 400 });
     }
     const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (body.status === 'cerrada' && targetTask.status !== 'cerrada') updates.closure_backup_pending = false;
 
     for (const key of ['title', 'description', 'status', 'author_id', 'priority', 'due_date', 'position', 'is_public', 'task_type', 'problem_note', 'needs_client_material', 'client_material_note', 'department', 'start_date', 'sla_hours', 'blocked_by_task_id']) {
       if (body[key] !== undefined) updates[key] = body[key];
@@ -149,6 +159,12 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     }
 
     const { data, error } = await supabase.from('tasks').update(updates).eq('id', id).eq('status', targetTask.status).select().single();
+    if (error?.message === 'backup_required') {
+      const { error: markerError } = await supabase.from('tasks').update({ closure_backup_pending: true }).eq('id', id).neq('status', 'cerrada');
+      if (markerError) throw markerError;
+      await logActivity(supabase, { clientId: targetTask.client_id, area: 'task', entityType: 'task', entityId: id, entityTitle: targetTask.title, action: 'backup_required', detail: 'Las piezas cambiaron durante el cierre. Esta tarea no tiene backup de piezas actualizado.', actorId: user.id });
+      return NextResponse.json({ error: 'Las piezas cambiaron. Actualiza el backup antes de cerrar; la tarea sigue abierta.', code: 'backup_required', task_id: id }, { status: 409 });
+    }
     if (error?.code === 'PGRST116') return NextResponse.json({ error: 'La tarea cambió mientras la editabas. Actualizá la vista e intentá de nuevo.' }, { status: 409 });
     if (error) throw error;
 

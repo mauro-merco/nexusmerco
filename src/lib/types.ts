@@ -239,6 +239,7 @@ export interface Task {
   closure_effort?: 'low' | 'medium' | 'high' | 'very_high' | null;
   actual_minutes?: number | null;
   closure_summary?: string | null;
+  closure_backup_pending?: boolean;
   position: number;
   share_token: string;
   is_public: boolean;

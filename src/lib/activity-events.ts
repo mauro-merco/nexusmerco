@@ -37,6 +37,8 @@ export interface ActivityLogInput {
   toValue?: string | null;
   actorId?: string | null;
   createdAt?: string;
+  mediaPieceId?: string;
+  mediaVersionId?: string;
 }
 
 /**
@@ -57,6 +59,8 @@ export async function logActivity(db: Db, input: ActivityLogInput | ActivityLogI
     from_value: e.fromValue || null,
     to_value: e.toValue || null,
     actor_id: e.actorId || null,
+    ...(e.mediaPieceId ? { media_piece_id: e.mediaPieceId } : {}),
+    ...(e.mediaVersionId ? { media_version_id: e.mediaVersionId } : {}),
     ...(e.createdAt ? { created_at: e.createdAt } : {}),
   }));
   try {

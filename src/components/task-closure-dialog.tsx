@@ -2,11 +2,17 @@
 import { useState } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { useTaskClosure } from '@/lib/task-mutation';
+import { useTaskClosure, useTaskBackup } from '@/lib/task-mutation';
+import { MonthlyMediaArchive } from '@/components/media-review';
 import { EFFORT_LABELS, validateTaskClosure, type TaskClosure } from '@/lib/task-closure';
 
 export function TaskClosureDialog() {
   const resolve = useTaskClosure(s => s.resolve);
+  const backup = useTaskBackup();
+  function finishBackup(retry: boolean) {
+    useTaskBackup.setState({ taskId: null, resolve: null });
+    backup.resolve?.(retry);
+  }
   const [effort, setEffort] = useState('');
   const [minutes, setMinutes] = useState('');
   const [summary, setSummary] = useState('');
@@ -16,7 +22,14 @@ export function TaskClosureDialog() {
     resolve?.(value);
     setEffort(''); setMinutes(''); setSummary(''); setError(null);
   }
-  return <Dialog open={!!resolve} onOpenChange={open => { if (!open) finish(null); }}>
+  return <><Dialog open={!!backup.resolve} onOpenChange={open => { if (!open) finishBackup(false); }}>
+    <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
+      <DialogTitle>Respalda las piezas antes de cerrar</DialogTitle>
+      <DialogDescription>La tarea sigue abierta. Prepara el ZIP, subilo manualmente a Drive y confirma el respaldo. Despues podras registrar el esfuerzo y el resultado.</DialogDescription>
+      {backup.taskId && <MonthlyMediaArchive key={backup.taskId} type="task" id={backup.taskId} />}
+      <div className="flex flex-wrap justify-end gap-2"><Button variant="ghost" onClick={() => finishBackup(false)}>Omitir por ahora, mantener abierta</Button><Button onClick={() => finishBackup(true)}>Continuar con el cierre</Button></div>
+    </DialogContent>
+  </Dialog><Dialog open={!!resolve} onOpenChange={open => { if (!open) finish(null); }}>
     <DialogContent className="sm:max-w-md">
       <DialogTitle>Cerremos esta tarea</DialogTitle>
       <DialogDescription>Registrá el esfuerzo y el resultado para que el equipo pueda consultar cómo terminó.</DialogDescription>
@@ -34,5 +47,5 @@ export function TaskClosureDialog() {
         <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => finish(null)}>Cancelar</Button><Button type="submit">Confirmar cierre</Button></div>
       </form>
     </DialogContent>
-  </Dialog>;
+  </Dialog></>;
 }

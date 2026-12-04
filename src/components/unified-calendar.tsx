@@ -1,5 +1,6 @@
 'use client';
 import { ContentSkeleton } from '@/components/content-skeleton';
+import { MonthlyMediaArchive } from '@/components/media-review';
 import { CalendarIdeaActions, CalendarIdeaActionsContext } from '@/components/calendar-idea-actions';
 
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
@@ -147,7 +148,7 @@ interface UnifiedCalendarProps {
   onIdeaChange?: (ideaId: string | null) => void;
 }
 
-export function UnifiedCalendar({ clientId, clientName, initialMonth, initialIdeaId, initialView, onMonthChange, onViewChange, onIdeaChange }: UnifiedCalendarProps) {
+export function UnifiedCalendar({ clientId, clientName, initialMonth, initialIdeaId, initialView, forceType, onMonthChange, onViewChange, onIdeaChange }: UnifiedCalendarProps) {
   const { user } = useAuthStore();
   const today = new Date();
   const [viewYear, setViewYear] = useState(initialMonth ? Number(initialMonth.split('-')[0]) : today.getFullYear());
@@ -414,6 +415,7 @@ export function UnifiedCalendar({ clientId, clientName, initialMonth, initialIde
           )}
 
           <CalendarSearch className="mb-4" value={search} onChange={setSearch} ideas={allIdeas as SocialIdea[]} onSelect={(idea) => { const found = allIdeas.find((i: any) => i.id === idea.id) as any; setSelectedIdea(idea); setSelectedIdeaType(found?._cal || 'social'); }} />
+          {(!forceType || forceType === 'redes') && effectiveView === 'month' && !isSearching && (user?.role === 'admin' || user?.role === 'operador') && <MonthlyMediaArchive key={`${clientId}-${monthStr}`} type="month" id={clientId} selectedMonth={monthStr} />}
           <CalendarFolders><CalendarMonthFolder clientId={clientId} calendarType="social" month={monthStr} /><CalendarGeneralFolders clientId={clientId} /></CalendarFolders>
           <CalendarTypeFilter ideas={allIdeas.filter(idea => idea.publish_date.startsWith(`${monthStr}-`))} active={activeTypes} onToggle={toggleType} />
 

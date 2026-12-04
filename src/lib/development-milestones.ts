@@ -4,6 +4,22 @@ import type { DevLogEntry } from '@/app/api/development-log/route';
 // in development_log. "source: code" intentionally does not imply deployment.
 export const DEVELOPMENT_MILESTONES: DevLogEntry[] = [
   {
+    id: 'code-2026-12-04-media-review', commit_hash: null,
+    title: 'MediaKit: revision visual point & click de imagenes y videos',
+    description: 'Implementado en codigo: subida reanudable TUS a Storage privado (imagenes hasta 20 MiB, videos MP4/WebM hasta 300 MiB), piezas con versiones, miniaturas y revision interna en popup sin generar enlace publico. Comentarios y respuestas con coordenadas normalizadas, tiempos de video, puntos arrastrables y resaltado conectado entre punto y comentario. Enlaces publicos revocables por pieza o coleccion de la entidad, incluidas futuras versiones, sin exponer el resto de la tarea. Invitados con alias editable y avatar DiceBear recordados en el navegador, explicitamente no verificados. Registro documental del 2026-12-04, no fecha de despliegue; ejecucion y validacion pendientes.',
+    category: 'feature', files_changed: ['src/components/media-review.tsx', 'src/components/public-media-review.tsx', 'src/components/review-guest-avatar.tsx', 'src/lib/media-annotations.ts', 'supabase/migrations/00089_media_upload_policies.sql', 'supabase/migrations/00090_media_collection_links.sql'], author_id: null,
+    created_at: '2026-12-04', tags: ['MediaKit', 'revision visual', 'point & click'], priority: 'high',
+    pr_url: null, deployed: false, deployed_at: null, source: 'code',
+  },
+  {
+    id: 'code-2026-12-04-media-lifecycle', commit_hash: null,
+    title: 'Piezas: actividad conectada, borrado definitivo y respaldos',
+    description: 'Implementado en codigo: comentarios de revision en la actividad exterior de la tarea con accion Ver hacia la version y el punto. Eliminacion definitiva de una version con sus respuestas, puntos y actividad; elimina la tarjeta si queda sin versiones y protege las versiones de backups activos o confirmados. Reparacion SQL de ambiguedades en funciones de borrado. Respaldo mensual solo para staff en la vista general de Redes; respaldo por tarea al intentar cerrar, con cobertura de originales y control de subidas pendientes. ZIP mediante worker persistente, subida manual a Drive y confirmacion humana, sin verificacion remota automatica. Activacion pendiente de migraciones 00089 a 00092, con 00086 a 00088 como prerrequisitos; no se confirma aplicacion, despliegue ni validacion. Sin tests, build, lint ni checks por instruccion del equipo.',
+    category: 'feature', files_changed: ['src/components/media-review.tsx', 'src/lib/task-media-backup.ts', 'scripts/media-worker.mjs', 'supabase/migrations/00091_media_activity_and_permanent_deletion.sql', 'supabase/migrations/00092_media_deletion_ambiguity_fix.sql', 'docs/media-review.md'], author_id: null,
+    created_at: '2026-12-04', tags: ['MediaKit', 'actividad', 'backups', 'activacion pendiente'], priority: 'high',
+    pr_url: null, deployed: false, deployed_at: null, source: 'code',
+  },
+  {
     id: 'code-2026-11-17-calendar-actions', commit_hash: null,
     title: 'Calendarios: duplicar ideas y acciones desde cada pill',
     description: 'Menú contextual en el calendario interno y compartido, también en agenda: abrir detalle, duplicar como borrador, cambiar estado y eliminar con confirmación. En móvil se accede mediante el botón de opciones. Las copias conservan contenido, fecha, equipo, enlaces y referencias a adjuntos, sin copiar comentarios, vistos ni historial. Incluye correcciones de import y catch duplicados y limpieza de controles repetidos. Sin pruebas ni build por solicitud del equipo; ejecución pendiente de revisión.',

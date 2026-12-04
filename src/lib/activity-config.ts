@@ -19,6 +19,11 @@ export interface ActivityEvent {
   from_value: string | null;
   to_value: string | null;
   actor_id: string | null;
+  actor_label?: string | null;
+  actor_avatar_seed?: string | null;
+  media_piece_id?: string | null;
+  media_version_id?: string | null;
+  media_annotation_id?: string | null;
   created_at: string;
   actor?: ActivityActor | null;
   client?: { id: string; name: string } | null;
@@ -45,6 +50,7 @@ export const ACTIVITY_ACTION_LABEL: Record<string, string> = {
   status_changed: 'Cambió el estado',
   completed: 'Completó',
   commented: 'Comentó',
+  media_commented: 'Comentó en',
   assignee_added: 'Asignó',
   assignee_removed: 'Quitó',
   material_requested: 'Pidió material del cliente',

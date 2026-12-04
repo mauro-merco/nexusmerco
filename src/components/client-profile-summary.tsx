@@ -110,6 +110,7 @@ export function ClientProfileSummary({ clientId }: { clientId: string }) {
   const router = useRouter();
   const { tasks, loading, error, patchTask, refetch } = useTasks(clientId);
   const [sourceError, setSourceError] = useState('');
+  const staff = useAuthStore(s => s.user?.role === 'admin' || s.user?.role === 'operador');
   const [users, setUsers] = useState<{ id: string; full_name: string; email: string; avatar_url: string }[]>([]);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [taskTab, setTaskTab] = useState<'active' | 'history'>('active');
@@ -166,6 +167,10 @@ export function ClientProfileSummary({ clientId }: { clientId: string }) {
 
   return (
     <div className="space-y-3.5">
+      {staff && activeTasks.some(t => t.closure_backup_pending) && <section className={cn(sectionClass, 'space-y-3 border-amber-500/50')}>
+        <h2 className={sectionTitle}>Backups pendientes para cerrar</h2>
+        {activeTasks.filter(t => t.closure_backup_pending).map(t => <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/40 p-3"><div><p className="text-sm font-semibold">{t.title}</p><p className="text-sm text-amber-600">Esta tarea no tiene backup de piezas</p></div><Button variant="outline" onClick={() => { setSelectedTask(t); window.setTimeout(() => document.getElementById(`task-backup-${t.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300); }}>Preparar backup</Button></div>)}
+      </section>}
       <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         {/* COLUMNA PRINCIPAL — el trabajo del día */}
         <div className="space-y-3.5">

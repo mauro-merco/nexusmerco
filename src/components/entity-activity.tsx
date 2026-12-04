@@ -7,12 +7,16 @@ import { TASK_STATUS_CONFIG, taskStatusConfig } from '@/lib/task-config';
 import { STATUS_CONFIG } from '@/lib/social-config';
 import { ArrowRightLeft } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { PublicMediaReview } from '@/components/public-media-review';
+import { ReviewGuestAvatar } from '@/components/review-guest-avatar';
 
 export function activityTimestamp(value: string) {
   return new Date(value).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 }
 
 export function activitySentence(event: ActivityEvent) {
+  if (event.action === 'media_commented') return `comentó en ${event.detail || 'un archivo'}`;
   const config = event.entity_type === 'task' || event.area === 'task' ? TASK_STATUS_CONFIG : STATUS_CONFIG;
   const status = event.to_value ? (config as Record<string, { label: string }>)[event.to_value]?.label || event.to_value : '';
   if (event.action === 'status_changed') return `cambió el estado a ${status}`;
@@ -41,13 +45,16 @@ export function activityDestinationStatus(event: ActivityEvent) {
 }
 
 export function ActivityEventRow({ event }: { event: ActivityEvent }) {
-  const name = event.actor?.full_name || 'Usuario';
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const name = event.actor?.full_name || event.actor_label || 'Usuario';
   const status = activityDestinationStatus(event);
   const StatusIcon = status?.icon;
   return <div className={`flex min-w-0 gap-3 rounded-xl border p-3 [overflow-wrap:anywhere] ${status?.classes || 'border-border bg-muted/35'}`}>
-    <Avatar className="h-7 w-7 shrink-0"><AvatarImage src={event.actor?.avatar_url || undefined} /><AvatarFallback className="text-xs">{name.charAt(0)}</AvatarFallback></Avatar>
+    {event.actor_avatar_seed && !event.actor_id ? <ReviewGuestAvatar seed={event.actor_avatar_seed} /> : <Avatar className="h-7 w-7 shrink-0"><AvatarImage src={event.actor?.avatar_url || undefined} /><AvatarFallback className="text-xs">{name.charAt(0)}</AvatarFallback></Avatar>}
     <div className="min-w-0 flex-1"><p className="text-sm text-foreground"><strong>{name}</strong> {status && event.action === 'status_changed' ? <>cambió el estado a{' '}</> : activitySentence(event)}{status && StatusIcon && <span className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium ${status.classes} ${event.action === 'status_changed' ? '' : 'ml-2'}`}><StatusIcon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />{status.label}</span>}</p>
       <time dateTime={event.created_at} className="text-[11px] text-muted-foreground">{activityTimestamp(event.created_at)}</time>
+      {event.actor_label && !event.actor_id && <span className="ml-2 text-[11px] text-muted-foreground">Invitado no verificado</span>}
+      {event.media_piece_id && event.entity_id && ['task', 'social_idea', 'ads_idea'].includes(event.entity_type) && <><button type="button" className="ml-3 text-xs font-semibold text-primary underline" onClick={() => setReviewOpen(true)}>Ver</button><Dialog open={reviewOpen} onOpenChange={open => { setReviewOpen(open); if (!open) window.dispatchEvent(new Event('calendar-comments-changed')); }}><DialogContent className="h-dvh max-h-dvh w-screen max-w-none overflow-y-auto rounded-none p-0 pt-10 sm:max-w-none"><DialogTitle className="sr-only">Revision de la pieza</DialogTitle><DialogDescription className="sr-only">Version y punto del comentario seleccionado</DialogDescription>{reviewOpen && <PublicMediaReview internal={{ type: event.entity_type as 'task' | 'social_idea' | 'ads_idea', id: event.entity_id, piece: event.media_piece_id }} initialVersion={event.media_version_id || undefined} initialAnnotation={event.media_annotation_id || undefined} />}</DialogContent></Dialog></>}
     </div>
   </div>;
 }

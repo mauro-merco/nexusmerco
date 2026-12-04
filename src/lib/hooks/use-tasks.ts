@@ -26,6 +26,14 @@ export function useTasks(clientId: string | null) {
   }, [clientId]);
 
   useEffect(() => { fetchTasks(); }, [fetchTasks]);
+  useEffect(() => {
+    const onBackup = (event: Event) => {
+      const { id, pending } = (event as CustomEvent<{ id: string; pending: boolean }>).detail;
+      setTasks(prev => prev.map(t => t.id === id ? { ...t, closure_backup_pending: pending } : t));
+    };
+    window.addEventListener('task-backup-updated', onBackup);
+    return () => window.removeEventListener('task-backup-updated', onBackup);
+  }, []);
 
   const createTask = useCallback(async (data: {
     title: string;

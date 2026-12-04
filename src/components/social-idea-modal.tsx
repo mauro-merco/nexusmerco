@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { useSocialAttachments, useSocialComments } from '@/lib/hooks/use-social-ideas';
+import { EntityMedia } from '@/components/media-review';
 import { SocialComment } from '@/components/social-comment';
 import { TaskRolesPicker, rolesFromAssignees, rolesToList, totalPeople, type TaskRolesState } from '@/components/task-roles-picker';
 import { useAuthStore } from '@/store/auth-store';
@@ -328,7 +329,7 @@ export function SocialIdeaModal({ idea, open, onOpenChange, onIdeaUpdated, onIde
           </aside>
 
           {/* PRINCIPAL */}
-          <Scroller innerClassName={cn('flex min-h-full flex-col gap-4 pb-40', !editing && 'tm-stagger')}>
+          <Scroller innerClassName={cn('flex min-h-full flex-col gap-4 pb-40 [&>*]:shrink-0', !editing && 'tm-stagger')}>
             {saveError && <div className="tm-pop rounded-xl bg-destructive/10 p-3 text-xs text-destructive">{saveError}</div>}
 
             {editing ? (
@@ -396,6 +397,7 @@ export function SocialIdeaModal({ idea, open, onOpenChange, onIdeaUpdated, onIde
               <MaterialLinks entityType={calendarType === 'ads' ? 'ads_idea' : 'social_idea'} entityId={idea.id} readOnly={publicMaterialLinks !== undefined} publicLinks={publicMaterialLinks} />
             </Module>
 
+            {publicAttachments === undefined && <EntityMedia key={idea.id} type={calendarType === 'ads' ? 'ads_idea' : 'social_idea'} id={idea.id} />}
             {isSocial && (
               <Module icon={Paperclip} title={`Adjuntos (${attachments.length})`} tone="text-emerald-600" toneBg="bg-emerald-500/15">
                 {publicAttachments === undefined && <div className="flex items-center gap-2">
