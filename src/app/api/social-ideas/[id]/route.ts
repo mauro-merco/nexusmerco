@@ -89,7 +89,6 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       if (body.status !== 'posteado' && targetIdea.status === 'posteado') updates.completed_at = null;
     }
 
-     const newCols = ['brief', 'eje_contenido', 'responsable', 'copy_text'];
     let result = await supabase
       .from('social_ideas')
       .update(updates)
@@ -97,9 +96,8 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       .select()
       .single();
 
-    if (result.error && (result.error.code === '42703' || result.error.message?.includes('column'))) {
+    if (result.error && 'completed_at' in updates && result.error.message?.includes('completed_at')) {
       const fallbackUpdates = { ...updates };
-      for (const col of newCols) delete fallbackUpdates[col];
       delete fallbackUpdates.completed_at;
       result = await supabase
         .from('social_ideas')

@@ -1,11 +1,24 @@
 'use client';
+import { refreshedRows } from '@/lib/refreshed-rows';
 
 import { useState, useEffect, useCallback } from 'react';
 import { taskMutation } from '@/lib/task-mutation';
 import type { Task, TaskStatus, TaskComment, TaskAttachment, TaskPriority, TaskRole } from '@/lib/types';
 
+export function useDockTaskUpdates(setRows: (update: (rows: Task[]) => Task[]) => void) {
+  useEffect(() => {
+    const sync = (event: Event) => {
+      const saved = (event as CustomEvent<Task>).detail;
+      setRows(rows => rows.map(row => row.id === saved.id ? { ...row, ...saved } : row));
+    };
+    window.addEventListener('dock-task-updated', sync);
+    return () => window.removeEventListener('dock-task-updated', sync);
+  }, [setRows]);
+}
+
 export function useTasks(clientId: string | null) {
   const [tasks, setTasks] = useState<Task[]>([]);
+  useDockTaskUpdates(setTasks);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -17,7 +30,7 @@ export function useTasks(clientId: string | null) {
       const res = await fetch(`/api/tasks?client_id=${clientId}`);
       const json = await res.json();
       if (!res.ok) throw new Error(json.error);
-      setTasks(json.data || []);
+      setTasks(prev => refreshedRows(prev, json.data || []));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error');
     } finally {

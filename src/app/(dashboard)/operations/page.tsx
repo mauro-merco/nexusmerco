@@ -3,7 +3,8 @@ import { ContentSkeleton } from '@/components/content-skeleton';
 
 import { useState, useEffect, useCallback, useMemo, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import { useTasks } from '@/lib/hooks/use-tasks';
+import { useTasks, useDockTaskUpdates } from '@/lib/hooks/use-tasks';
+import { refreshedRows } from '@/lib/refreshed-rows';
 import { useClients } from '@/lib/hooks/use-clients';
 import { useAuthStore } from '@/store/auth-store';
 import { KanbanBoard } from '@/components/kanban-board';
@@ -68,6 +69,7 @@ export default function OperationsPage() {
   const [users, setUsers] = useState<{ id: string; full_name: string; email: string; avatar_url: string; role?: string; }[]>([]);
   const [view, setView] = useState<ViewMode>('kanban');
   const [allTasks, setAllTasks] = useState<Task[]>([]);
+  useDockTaskUpdates(setAllTasks);
   const [allLoading, setAllLoading] = useState(true);
   const [clientFilter, setClientFilter] = useState<Set<string>>(new Set());
   const [priorityFilter, setPriorityFilter] = useState<Set<TaskPriority>>(new Set());
@@ -80,7 +82,7 @@ export default function OperationsPage() {
     try {
       const res = await fetch('/api/tasks');
       const json = await res.json();
-      if (res.ok) setAllTasks(json.data || []);
+      if (res.ok) setAllTasks(prev => refreshedRows(prev, json.data || []));
     } catch { /* ignore */ } finally { setAllLoading(false); }
   }, []);
 
@@ -277,7 +279,7 @@ export default function OperationsPage() {
         onCreateTask={async (data) => { const created = await createTask({ ...data, author_id: user?.id }); setAllTasks(prev => [created, ...prev]); }} />
 
       {selectedTask && (
-        <TaskDetailModal task={selectedTask} open={!!selectedTask}
+        <TaskDetailModal task={allTasks.find(t => t.id === selectedTask.id && Date.parse(t.updated_at) > Date.parse(selectedTask.updated_at)) ?? selectedTask} open={!!selectedTask}
           onOpenChange={(open) => { if (!open) setSelectedTask(null); }}
           onTaskUpdated={handleTaskUpdated} onTaskDeleted={() => handleTaskDeleted(selectedTask.id)} users={users} />
       )}

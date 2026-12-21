@@ -1,4 +1,5 @@
 'use client';
+import { refreshedRows } from '@/lib/refreshed-rows';
 
 import { useState, useEffect, useCallback } from 'react';
 import type { SocialIdea, SocialAttachment, SocialComment, SocialAnnotation, PostType, IdeaStatus, Responsable, WorkRole } from '@/lib/types';
@@ -18,7 +19,7 @@ export function useSocialIdeas(clientId: string | null, month?: string | null) {
       const res = await fetch(`/api/social-ideas?${params}`);
       const json = await res.json();
       if (!res.ok) throw new Error(json.error);
-      setIdeas(json.data || []);
+      setIdeas(prev => refreshedRows(prev, json.data || []));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error');
     } finally {

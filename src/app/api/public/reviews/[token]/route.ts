@@ -11,10 +11,11 @@ export async function GET(request: Request, context: Context) {
     const staff = !!user && isStaff(user) && canAccessClient(user, piece.client_id);
     const pieces = [];
     for (const item of allowed) {
-      const versions = (await pieceData(db, item.id)).map(v => ({ id: v.id, filename: v.filename, mime: v.mime, status: v.status, url: v.url, media_error: v.media_error, annotations: v.annotations.map((a: any) => ({ id: a.id, parent_id: a.parent_id, body: a.body, author_name: a.author_name, guest: a.guest, created_at: a.created_at, resolved: a.resolved, x: a.x, y: a.y, seconds: a.seconds, can_edit: !!user && (staff || a.author_id === user.id) })) }));
+      const versions = (await pieceData(db, item.id)).map(v => ({ id: v.id, filename: v.filename, mime: v.mime, status: v.status, url: v.url, media_error: v.media_error, annotations: v.annotations.map((a: any) => ({ id: a.id, parent_id: a.parent_id, body: a.body, author_name: a.author_name, avatar_url: a.avatar_url, guest_avatar_seed: a.guest_avatar_seed, guest: a.guest, created_at: a.created_at, resolved: a.resolved, x: a.x, y: a.y, seconds: a.seconds, can_edit: !!user && (staff || a.author_id === user.id) })) }));
       if (versions.length) pieces.push({ id: item.id, title: item.title, versions });
     }
-    return Response.json({ title: 'Revision de piezas', pieces, versions: pieces[0]?.versions || [], pending_count: 0 }, { headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+    const me = user ? result(await db.from('users').select('id,full_name,avatar_url').eq('id', user.id).single()) : null;
+    return Response.json({ title: 'Revision de piezas', me, pieces, versions: pieces[0]?.versions || [], pending_count: 0 }, { headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
   } catch (e) { return mediaError(e); }
 }
 export async function POST(request: Request, context: Context) {

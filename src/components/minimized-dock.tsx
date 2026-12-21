@@ -46,9 +46,9 @@ function DockBar({ items, onRestore }: { items: MinimizedItem[]; onRestore: (ite
 function DashboardMinimizedDock() {
   const { items: savedItems, remove, minimize } = useMinimizedStore();
   const items = savedItems.filter(item => !item.publicContext);
-  const { tasks, updateTask, deleteTask } = useTasks(null);
-  const { ideas: socialIdeas, updateIdea: updateSocialIdea, deleteIdea: deleteSocialIdea } = useSocialIdeas(null, null);
-  const { ideas: adsIdeas, updateIdea: updateAdsIdea, deleteIdea: deleteAdsIdea } = useAdsIdeas(null, null);
+  const { tasks, deleteTask } = useTasks(null);
+  const { ideas: socialIdeas, deleteIdea: deleteSocialIdea } = useSocialIdeas(null, null);
+  const { ideas: adsIdeas, deleteIdea: deleteAdsIdea } = useAdsIdeas(null, null);
 
   const [openTask, setOpenTask] = useState<Task | null>(null);
   const [openIdea, setOpenIdea] = useState<{ idea: SocialIdea; type: 'social' | 'ads' } | null>(null);
@@ -101,7 +101,10 @@ function DashboardMinimizedDock() {
           task={openTask}
           open
           onOpenChange={(o) => { if (!o) { const t = openTask; setOpenTask(null); minimize({ id: t.id, type: 'task', title: t.title, subtitle: (t as any).client?.name || undefined, clientId: (t as any).client_id, task: JSON.parse(JSON.stringify(t)) } as any); } }}
-          onTaskUpdated={(t: any) => { void updateTask(t.id, t); setOpenTask(JSON.parse(JSON.stringify(t))); }}
+          onTaskUpdated={t => {
+            setOpenTask(t);
+            window.dispatchEvent(new CustomEvent('dock-task-updated', { detail: t }));
+          }}
           onTaskDeleted={() => { const id = openTask.id; setOpenTask(null); void deleteTask(id); remove(id); }}
           users={[]}
         />
@@ -113,8 +116,7 @@ function DashboardMinimizedDock() {
           open
           onOpenChange={(o) => { if (!o) { const cur = openIdea; setOpenIdea(null); minimize({ id: cur.idea.id, type: 'idea', title: ideaName(cur.idea), subtitle: (cur.idea as any).client?.name || undefined, clientId: (cur.idea as any).client_id || null, routeContext: cur.type === 'ads' ? 'ads' : 'social', ideaCalendarType: cur.type, idea: JSON.parse(JSON.stringify(cur.idea)) } as any); } }}
           onIdeaUpdated={(i: any) => {
-            if (openIdea.type === 'ads') void updateAdsIdea(i.id, i);
-            else void updateSocialIdea(i.id, i);
+            window.dispatchEvent(new CustomEvent('calendar-idea-changed', { detail: { type: openIdea.type, id: i.id, idea: i } }));
             setOpenIdea({ idea: JSON.parse(JSON.stringify(i)), type: openIdea.type });
           }}
           onIdeaDeleted={() => {

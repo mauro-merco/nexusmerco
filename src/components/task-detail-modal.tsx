@@ -22,7 +22,7 @@ import type { Task, TaskStatus, TaskPriority, TaskComment, TaskDepartment } from
 import { TASK_STATUS_CONFIG, TASK_PRIORITY_CONFIG, TASK_STATUSES, TASK_PRIORITIES, PIECE_TYPES, taskPieceTotal, TASK_ROLE_CONFIG, TASK_ROLES, taskTypeInfo, TASK_TYPE_CATEGORIES } from '@/lib/task-config';
 import { TaskRolesPicker, rolesToList, rolesFromAssignees, totalPeople, type TaskRolesState } from '@/components/task-roles-picker';
 import { Scroller, Menu, Collapse, Switch, Stepper } from '@/components/task-ui';
-import { Module, DepartmentMenu, DateTimeField, DescriptionEditor, STATUS_OPTIONS, PRIORITY_OPTIONS, TYPE_OPTIONS, isoIn } from '@/components/task-fields';
+import { Module, DepartmentMenu, DateTimeField, DescriptionEditor, readDescription, STATUS_OPTIONS, PRIORITY_OPTIONS, TYPE_OPTIONS, isoIn } from '@/components/task-fields';
 import { departmentInfo } from '@/lib/department-config';
 import { MaterialLinks } from '@/components/material-links';
 import { DocumentPanel } from '@/components/document-panel';
@@ -169,22 +169,28 @@ export function TaskDetailModal({ task, open, onOpenChange, onTaskUpdated, onTas
     setMaterialNote(task.client_material_note || '');
   }, [task]);
 
+  const editor = useRef<HTMLDivElement | null>(null);
+  const draftId = useRef(task.id);
   useEffect(() => {
+    if (open && draftId.current === task.id && (editing || editingDescription)) return;
+    draftId.current = task.id;
     resetFields();
     setEditingDescription(false); setDescriptionError(null);
     setProblemPrompt(null); setEditing(false); setConfirmDelete(false); setSaveError(null); setShareOpen(false); setCopied(false);
-  }, [task, resetFields]);
+  }, [task, open, editing, editingDescription, resetFields]);
 
   const saveDescription = async () => {
     setSavingDescription(true); setDescriptionError(null);
     try {
+      const content = readDescription(editor.current, descriptionDraft);
       const res = await taskMutation(`/api/tasks/${task.id}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ description: descriptionDraft }),
+        body: JSON.stringify({ description: content }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Error al guardar');
-      onTaskUpdated(json.data); setEditingDescription(false);
+      if (json.data?.id !== task.id || json.data.description !== content) throw new Error('No se confirmó la descripción guardada. Volvé a intentar.');
+      onTaskUpdated({ ...task, ...json.data }); setEditingDescription(false);
     } catch (err) { setDescriptionError(err instanceof Error ? err.message : 'Error al guardar'); }
     finally { setSavingDescription(false); }
   };
@@ -192,11 +198,12 @@ export function TaskDetailModal({ task, open, onOpenChange, onTaskUpdated, onTas
   const handleSave = useCallback(async () => {
     setSaving(true); setSaveError(null);
     try {
+      const content = readDescription(editor.current, description);
       if (!roles.lead.length || !roles.executor.length || !roles.reviewer.length) throw new Error('Asigná al menos una persona como responsable, ejecutor y control');
       const res = await taskMutation(`/api/tasks/${task.id}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          title, description, status, priority, assignees: rolesToList(roles), department,
+          title, description: content, status, priority, assignees: rolesToList(roles), department,
           start_date: startDate || null, is_urgent: isUrgent, due_date: dueDate || null, task_type: taskType || null,
           needs_client_material: needsMaterial, client_material_note: materialNote,
           pieces_stories: piecesStories.trim() === '' ? null : Number(piecesStories),
@@ -206,9 +213,10 @@ export function TaskDetailModal({ task, open, onOpenChange, onTaskUpdated, onTas
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Error al guardar');
-      onTaskUpdated(json.data); setEditing(false);
+      if (json.data?.id !== task.id || json.data.description !== content) throw new Error('No se confirmó la descripción guardada. Volvé a intentar.');
+      onTaskUpdated({ ...task, ...json.data }); setEditing(false);
     } catch (err) { setSaveError(err instanceof Error ? err.message : 'Error'); } finally { setSaving(false); }
-  }, [task.id, title, description, status, priority, roles, department, startDate, isUrgent, dueDate, taskType, piecesStories, piecesFeed, piecesReels, needsMaterial, materialNote, onTaskUpdated]);
+  }, [task, title, description, status, priority, roles, department, startDate, isUrgent, dueDate, taskType, piecesStories, piecesFeed, piecesReels, needsMaterial, materialNote, onTaskUpdated]);
 
   const handleQuickStatus = useCallback(async (newStatus: TaskStatus) => {
     if (newStatus === status || changingStatus) return;
@@ -268,9 +276,9 @@ export function TaskDetailModal({ task, open, onOpenChange, onTaskUpdated, onTas
   const dept = departmentInfo(department);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={next => { if (!saving && !savingDescription) onOpenChange(next); }}>
       {/* Full-window task view */}
-      <DialogContent showCloseButton={false} className="tm-work-modal flex! top-0! right-0! bottom-0! left-0! m-auto! translate-x-0! translate-y-0! h-dvh w-full max-w-none! flex-col gap-0 overflow-hidden rounded-none p-0 sm:max-w-none">
+      <DialogContent inert={saving || savingDescription} showCloseButton={false} className="tm-work-modal flex! top-0! right-0! bottom-0! left-0! m-auto! translate-x-0! translate-y-0! h-dvh w-full max-w-none! flex-col gap-0 overflow-hidden rounded-none p-0 sm:max-w-none">
         {/* ===== Header ===== */}
         <div className="tm-work-header flex shrink-0 items-start gap-3 bg-muted/20 px-5 py-3">
           <div className="tm-work-heading">
@@ -529,7 +537,7 @@ export function TaskDetailModal({ task, open, onOpenChange, onTaskUpdated, onTas
 
             {editing ? (
               <>
-                <DescriptionEditor className="min-h-[460px] flex-1" value={description} onChange={setDescription} />
+                <DescriptionEditor editorRef={node => { editor.current = node; }} className="min-h-[460px] flex-1" value={description} onChange={setDescription} />
 
                 <section className="tm-rise rounded-2xl bg-muted/25">
                   <button type="button" onClick={() => setTeamOpen(v => !v)} className="tm-press flex w-full items-center gap-2 p-4 text-left">
@@ -565,7 +573,7 @@ export function TaskDetailModal({ task, open, onOpenChange, onTaskUpdated, onTas
                   </div>
                 )}
                   <div className="space-y-2">
-                    <DescriptionEditor key={task.id} editable={editingDescription} value={editingDescription ? descriptionDraft : task.description} onChange={setDescriptionDraft} actions={editingDescription ? <div className="flex items-center gap-1">
+                    <DescriptionEditor key={task.id} editorRef={node => { editor.current = node; }} editable={editingDescription} value={editingDescription ? descriptionDraft : task.description} onChange={setDescriptionDraft} actions={editingDescription ? <div className="flex items-center gap-1">
                       <Button type="button" size="sm" className="tm-press h-7 rounded-lg text-xs" disabled={savingDescription} onClick={saveDescription}>
                         {savingDescription && <Loader2 className="mr-1 h-3 w-3 animate-spin" />} Guardar
                       </Button>

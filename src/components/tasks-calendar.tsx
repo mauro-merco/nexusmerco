@@ -1,4 +1,6 @@
 'use client';
+import { useDockTaskUpdates } from '@/lib/hooks/use-tasks';
+import { refreshedRows } from '@/lib/refreshed-rows';
 import { ContentSkeleton } from '@/components/content-skeleton';
 
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -39,6 +41,7 @@ export function TasksCalendar({ clientId, initialMonth, onMonthChange }: TasksCa
     return startOfMonth(new Date());
   });
   const [tasks, setTasks] = useState<Task[]>([]);
+  useDockTaskUpdates(setTasks);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -52,7 +55,7 @@ export function TasksCalendar({ clientId, initialMonth, onMonthChange }: TasksCa
   useEffect(() => {
     let off = false;
     setLoading(true);
-    fetch(`/api/tasks?client_id=${clientId}`).then(r => r.json()).then(j => { if (!off) setTasks(j.data || []); }).catch(() => {}).finally(() => { if (!off) { setLoading(false); setRefreshing(false); } });
+    fetch(`/api/tasks?client_id=${clientId}`).then(r => r.json()).then(j => { if (!off && j.data) setTasks(prev => refreshedRows(prev, j.data)); }).catch(() => {}).finally(() => { if (!off) { setLoading(false); setRefreshing(false); } });
     fetch('/api/users').then(r => r.json()).then(j => { if (!off) setUsers(j.data || []); }).catch(() => {});
     return () => { off = true; };
   }, [clientId, refreshKey]);
@@ -168,7 +171,7 @@ export function TasksCalendar({ clientId, initialMonth, onMonthChange }: TasksCa
       )}
 
       {selectedTask && (
-        <TaskDetailModal task={selectedTask} open={!!selectedTask} onOpenChange={o => !o && setSelectedTask(null)}
+        <TaskDetailModal task={tasks.find(t => t.id === selectedTask.id) ?? selectedTask} open={!!selectedTask} onOpenChange={o => !o && setSelectedTask(null)}
           onTaskUpdated={onUpdated} onTaskDeleted={onDeleted} users={users} />
       )}
     </div>

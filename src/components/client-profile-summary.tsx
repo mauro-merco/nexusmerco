@@ -276,7 +276,7 @@ export function ClientProfileSummary({ clientId }: { clientId: string }) {
 
       {selectedTask && (
         <TaskDetailModal
-          task={selectedTask}
+          task={tasks.find(t => t.id === selectedTask.id && Date.parse(t.updated_at) > Date.parse(selectedTask.updated_at)) ?? selectedTask}
           open={!!selectedTask}
           onOpenChange={(open) => { if (!open) setSelectedTask(null); }}
           onTaskUpdated={(updated) => { patchTask(updated); setSelectedTask(updated); }}

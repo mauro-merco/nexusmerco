@@ -535,7 +535,7 @@ export function SocialCalendar({ clientId, clientName, initialMonth, initialIdea
 
       {selectedIdea && (
         <SocialIdeaModal
-          idea={selectedIdea}
+          idea={ideas.find(i => i.id === selectedIdea.id) ?? selectedIdea}
           open={!!selectedIdea}
           onOpenChange={(open) => { if (!open) closeSelectedIdea(); }}
           onIdeaUpdated={(updated) => { syncIdea(updated); }}

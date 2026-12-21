@@ -449,7 +449,7 @@ export function UnifiedCalendar({ clientId, clientName, initialMonth, initialIde
 
       {selectedIdea && (
         <SocialIdeaModal
-          idea={selectedIdea}
+          idea={allIdeas.find(i => i.id === selectedIdea.id && i._cal === selectedIdeaType) ?? selectedIdea}
           open={!!selectedIdea}
           onOpenChange={(open) => { if (!open) closeSelectedIdea(); }}
           onIdeaUpdated={(updated) => { if (selectedIdeaType === 'ads') { patchAdsIdea(updated); setSelectedIdea(updated); } else { patchSocialIdea(updated); setSelectedIdea(updated); } }}

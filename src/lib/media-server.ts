@@ -31,7 +31,9 @@ export async function reviewScope(request: Request, token: string) {
   const piece = result(await db.from('media_pieces').select('*').eq('id', link.piece_id).single()) as any;
   const { data: entity } = await db.from(mediaTables[piece.entity_type]).select('id').eq('id', piece.entity_id).maybeSingle();
   demand(entity, 'Contenido no disponible', 404);
-  return { db, piece, link, user: await getRequestUser(request, db) };
+  const user = await getRequestUser(request, db);
+  demand(!request.headers.has('authorization') || user, 'Sesion no valida. Actualiza la pagina.', 401);
+  return { db, piece, link, user };
 }
 export async function pieceData(db: ReturnType<typeof getAdminClient>, pieceId: string) {
   const versions = result(await db.from('media_versions').select('id, filename, mime, bytes, status, created_at, archived_at, storage_deleted_at').eq('piece_id', pieceId).neq('status', 'uploading').order('created_at')) as any[];
@@ -46,7 +48,13 @@ export async function pieceData(db: ReturnType<typeof getAdminClient>, pieceId: 
       else url = signed.data.signedUrl;
     }
     const annotations = result(await db.from('media_annotations').select('*').eq('version_id', version.id).order('created_at'));
-    output.push({ ...version, url, media_error, annotations });
+    const authorIds = [...new Set((annotations || []).map((a: any) => a.author_id).filter(Boolean))];
+    const profiles = authorIds.length ? result(await db.from('users').select('id,full_name,avatar_url').in('id', authorIds)) : [];
+    const authors = new Map((profiles || []).map((p: any) => [p.id, p]));
+    output.push({ ...version, url, media_error, annotations: (annotations || []).map((a: any) => {
+      const author = authors.get(a.author_id) as any;
+      return { ...a, author_name: author?.full_name || a.author_name, avatar_url: author?.avatar_url || null };
+    }) });
   }
   return output;
 }

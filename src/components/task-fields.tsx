@@ -200,7 +200,7 @@ export function descriptionMarkdown(node: Node): string {
   const text = Array.from(node.childNodes).map(descriptionMarkdown).join('');
   const tag = node.tagName;
   if (node.dataset.descriptionRoot) return text;
-  if (node.dataset.descriptionBlank) return '\n';
+  if (node.dataset.descriptionBlank) return text.trim() ? `${text.replace(/\n$/, '')}\n` : '\n';
   const kind = node.dataset.descriptionKind;
   const color = node.dataset.descriptionColor;
   if ((kind === 'highlight' || kind === 'frame') && color && Object.hasOwn(DESCRIPTION_COLORS, color)) return descriptionMark(kind, color as DescriptionColor, text, node.dataset.descriptionBlock === 'true');
@@ -232,7 +232,15 @@ export function descriptionMarkdown(node: Node): string {
 
 /* ---------- Editor de descripción visual ---------- */
 
-export function DescriptionEditor({ value, onChange, className, placeholder, title, actions, editable = true }: {
+const initialHtml = new WeakMap<HTMLDivElement, string>();
+export function readDescription(el: HTMLDivElement | null, fallback: string) {
+  if (!el || el.innerHTML === initialHtml.get(el)) return fallback ?? '';
+  const markdown = Array.from(el.childNodes).map(descriptionMarkdown).join('').trim();
+  return markdown || el.textContent?.trim() || '';
+}
+
+export function DescriptionEditor({ value, onChange, className, placeholder, title, actions, editable = true, editorRef }: {
+  editorRef?: (node: HTMLDivElement | null) => void;
   value: string; onChange: (v: string) => void; className?: string; placeholder?: string; title?: ReactNode; actions?: ReactNode; editable?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -291,19 +299,25 @@ export function DescriptionEditor({ value, onChange, className, placeholder, tit
   }, [editable, preview]);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!editable && el && sourceRef.current && Array.from(el.childNodes).map(descriptionMarkdown).join('').trim() !== value.trim()) {
+    if (!el) return;
+    if (!editable && sourceRef.current && el.innerHTML !== sourceRef.current.innerHTML) {
       // Reset cancelled/external edits, but leave saved DOM and native undo intact.
       const top = el.scrollTop;
       el.innerHTML = sourceRef.current.innerHTML;
       el.scrollTop = top;
       selection.current = null;
     }
+    if (!editable || !initialHtml.has(el)) initialHtml.set(el, el.innerHTML);
   }, [editable, value]);
   const rememberSelection = () => {
     const current = window.getSelection();
     if (current?.rangeCount && ref.current?.contains(current.anchorNode) && ref.current.contains(current.focusNode)) selection.current = current.getRangeAt(0).cloneRange();
   };
-  const sync = () => { if (ref.current) onChange(Array.from(ref.current.childNodes).map(descriptionMarkdown).join('').trim()); };
+  const sync = () => {
+    if (!editable || !ref.current) return;
+    initialHtml.delete(ref.current);
+    onChange(readDescription(ref.current, value));
+  };
   const apply = (command: string, argument?: string) => {
     const el = ref.current; if (!el) return;
     el.focus({ preventScroll: true });
@@ -382,9 +396,9 @@ export function DescriptionEditor({ value, onChange, className, placeholder, tit
         </div>
       ) : null}
       <div hidden ref={sourceRef}><MarkdownBody text={value} editable /></div>
-      <div ref={ref} contentEditable={editable} suppressContentEditableWarning role="textbox" aria-readonly={!editable} aria-multiline="true" aria-label="Descripción"
+      <div ref={node => { ref.current = node; editorRef?.(node); }} contentEditable={editable} suppressContentEditableWarning role="textbox" aria-readonly={!editable} aria-multiline="true" aria-label="Descripción"
         data-placeholder={placeholder || 'Describí la tarea: objetivo, medidas, referencias, entregables...'}
-        onInput={() => { rememberSelection(); sync(); }} onSelect={rememberSelection} onMouseUp={rememberSelection} onKeyUp={rememberSelection} onBlur={rememberSelection}
+        onInput={() => { sync(); rememberSelection(); }} onCompositionEnd={sync} onSelect={rememberSelection} onMouseUp={rememberSelection} onKeyUp={rememberSelection} onBlur={rememberSelection}
         onClick={e => {
           const link = (e.target as HTMLElement).closest('a');
           if (!link) return;

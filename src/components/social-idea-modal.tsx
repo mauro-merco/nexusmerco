@@ -4,7 +4,7 @@ import { MaterialProvidedButton } from '@/components/material-provided-button';
 import { ContentSkeleton } from '@/components/content-skeleton';
 /* eslint-disable react-hooks/set-state-in-effect */
 
-import { useState, useCallback, useEffect, type ReactNode } from 'react';
+import { useState, useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,7 +22,7 @@ import { MaterialLinks, type MaterialLink } from '@/components/material-links';
 import { MarkdownBody } from '@/lib/markdown';
 import { MoveIdeaDialog } from '@/components/move-idea-dialog';
 import { Scroller, Menu, Collapse, Switch, type MenuOption } from '@/components/task-ui';
-import { Module, DateTimeField, DescriptionEditor } from '@/components/task-fields';
+import { Module, DateTimeField, DescriptionEditor, readDescription } from '@/components/task-fields';
 import {
   Loader2, Trash2, Link, Paperclip, Copy, AlertTriangle, Edit3, Calendar, Check, Zap, ChevronDown, MessageSquare,
   PanelLeftClose, PanelLeftOpen, Shapes, CalendarDays, Hash, FileText, Users2, FolderOpen, ClipboardCopy, Minus, X,
@@ -106,22 +106,36 @@ export function SocialIdeaModal({ idea, open, onOpenChange, onIdeaUpdated, onIde
     setNeedsMaterial(!!idea.needs_client_material); setMaterialNote(idea.client_material_note || '');
   }, [idea]);
 
-  useEffect(() => { resetFields(); setEditing(false); setConfirmDelete(false); setSaveError(null); }, [idea, resetFields]);
+  const editors = useRef<Partial<Record<ContentTab, HTMLDivElement | null>>>({});
+  const draftId = useRef(idea.id);
+  useEffect(() => {
+    if (open && editing && draftId.current === idea.id) return;
+    draftId.current = idea.id;
+    resetFields(); setEditing(false); setConfirmDelete(false); setSaveError(null);
+  }, [idea, open, editing, resetFields]);
 
   const handleSave = useCallback(async () => {
     setSaving(true); setSaveError(null);
     try {
+      const content = {
+        description: readDescription(editors.current.description ?? null, description),
+        brief: readDescription(editors.current.brief ?? null, brief),
+        copy_text: readDescription(editors.current.copy ?? null, copyText),
+      };
       if (!roles.lead.length || !roles.executor.length || !roles.reviewer.length) throw new Error('Asigná al menos una persona como responsable, ejecutor y control');
       const res = await fetch(`${endpoint}/${idea.id}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          title, description, brief, eje_contenido: ejeContenido, copy_text: copyText,
+          title, ...content, eje_contenido: ejeContenido,
           post_type: postType, status, publish_date: publishDate, assignees: rolesToList(roles),
           needs_client_material: needsMaterial, client_material_note: materialNote,
         }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Error al guardar');
+      if (json.data?.id !== idea.id || Object.entries(content).some(([key, text]) => json.data[key] !== text)) {
+        throw new Error('No se confirmó el guardado de Brief, Guión y Copy. Volvé a intentar.');
+      }
       onIdeaUpdated(json.data); setEditing(false);
     } catch (err) { setSaveError(err instanceof Error ? err.message : 'Error al guardar'); } finally { setSaving(false); }
   }, [idea.id, endpoint, title, description, brief, copyText, ejeContenido, roles, postType, status, publishDate, needsMaterial, materialNote, onIdeaUpdated]);
@@ -190,12 +204,11 @@ export function SocialIdeaModal({ idea, open, onOpenChange, onIdeaUpdated, onIde
   const pt = POST_TYPE_CONFIG[idea.post_type];
   const PtIcon = pt.icon;
   const tabValues: Record<ContentTab, [string, (v: string) => void]> = { brief: [brief, setBrief], description: [description, setDescription], copy: [copyText, setCopyText] };
-  const [tabValue, setTabValue] = tabValues[contentTab];
   const cols = `${detailOpen ? '300px' : '48px'} minmax(0,1fr) minmax(320px,380px)`;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false} className="tm-work-modal flex! top-0! right-0! bottom-0! left-0! m-auto! translate-x-0! translate-y-0! h-dvh w-full max-w-none! flex-col gap-0 overflow-hidden rounded-none p-0 sm:max-w-none">
+    <Dialog open={open} onOpenChange={next => { if (!saving) onOpenChange(next); }}>
+      <DialogContent inert={saving} showCloseButton={false} className="tm-work-modal flex! top-0! right-0! bottom-0! left-0! m-auto! translate-x-0! translate-y-0! h-dvh w-full max-w-none! flex-col gap-0 overflow-hidden rounded-none p-0 sm:max-w-none">
         {/* Banner de estado */}
         <div className={cn('shrink-0 px-5 py-1.5 text-[11px] font-black uppercase tracking-widest transition-colors duration-300', banner.banner)}>{banner.label}</div>
 
@@ -334,21 +347,19 @@ export function SocialIdeaModal({ idea, open, onOpenChange, onIdeaUpdated, onIde
 
             {editing ? (
               <>
-                <div className="space-y-4 lg:hidden">
-                  {CONTENT_TABS.map(t => <DescriptionEditor key={t.key} value={tabValues[t.key][0]} onChange={tabValues[t.key][1]} placeholder={t.ph} title={t.label} />)}
-                </div>
-                <DescriptionEditor key={contentTab} className="hidden min-h-[460px] flex-1 lg:flex" value={tabValue} onChange={setTabValue}
-                  placeholder={CONTENT_TABS.find(t => t.key === contentTab)!.ph}
-                  title={
-                    <div className="flex rounded-xl bg-background/70 p-0.5">
+                {CONTENT_TABS.map(tab => <DescriptionEditor key={tab.key} editorRef={node => { editors.current[tab.key] = node; }}
+                  className={tab.key === contentTab ? 'lg:min-h-[460px] lg:flex-1' : 'lg:hidden'}
+                  value={tabValues[tab.key][0]} onChange={tabValues[tab.key][1]} placeholder={tab.ph}
+                  title={<><span className="lg:hidden">{tab.label}</span>
+                    <div className="hidden rounded-xl bg-background/70 p-0.5 lg:flex">
                       {CONTENT_TABS.map(t => (
                         <button key={t.key} type="button" onClick={() => setContentTab(t.key)}
                           className={cn('tm-press rounded-lg px-3 py-1.5 text-xs font-semibold', contentTab === t.key ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}>
-                          {t.label}{tabValues[t.key][0].trim() ? ' •' : ''}
+                          {t.label}{tabValues[t.key][0]?.trim() ? ' •' : ''}
                         </button>
                       ))}
                     </div>
-                  } />
+                  </>} />)}
                 <section className="tm-rise rounded-2xl bg-muted/25">
                   <button type="button" onClick={() => setTeamOpen(v => !v)} className="tm-press flex w-full items-center gap-2 p-4 text-left">
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-500/15"><Users2 className="h-3.5 w-3.5 text-violet-600" /></span>

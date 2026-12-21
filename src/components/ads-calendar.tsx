@@ -554,7 +554,7 @@ export function AdsCalendar({ clientId, clientName: _clientName, initialMonth, i
 
       {selectedIdea && (
         <SocialIdeaModal
-          idea={selectedIdea}
+          idea={ideas.find(i => i.id === selectedIdea.id) ?? selectedIdea}
           open={!!selectedIdea}
           onOpenChange={(open) => { if (!open) closeSelectedIdea(); }}
           onIdeaUpdated={(updated) => syncIdea(updated)}

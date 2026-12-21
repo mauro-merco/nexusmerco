@@ -619,10 +619,11 @@ export default function CalendarLanding({ params }: { params: Promise<{ token: s
   }, [initialIdeaId, data?.ideas, selectedIdea?.id, calendarType]);
 
   useEffect(() => {
-    if (!selectedIdea || initialIdeaId === selectedIdea.id) return;
-    const stillVisible = data?.ideas.some(idea => idea.id === selectedIdea.id);
-    if (!stillVisible) setSelectedIdea(null);
-  }, [data?.ideas, initialIdeaId, selectedIdea]);
+    if (!selectedIdea) return;
+    const fresh = data?.ideas.find(i => i.id === selectedIdea.id && ideaCalendarType(i, calendarType) === ideaCalendarType(selectedIdea, calendarType));
+    if (fresh && fresh !== selectedIdea) setSelectedIdea(fresh);
+    if (!fresh && initialIdeaId !== selectedIdea.id) setSelectedIdea(null);
+  }, [data?.ideas, initialIdeaId, selectedIdea, calendarType]);
 
   const handleViewerEnter = (v: Viewer) => {
     setViewer(v);
